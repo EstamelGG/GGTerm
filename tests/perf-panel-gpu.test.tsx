@@ -85,7 +85,9 @@ it('renders GPU card from the GPU stream (3s 全量样本不再带 GPU)', () => 
   expect(screen.getByText('595.80')).toBeTruthy()
   expect(screen.getByText('37%')).toBeTruthy()
   expect(screen.getByText('4.00 GB / 11.00 GB')).toBeTruthy()
-  expect(screen.getByText('62°C · 180W / 250W · activity.perfGpuFan 45%')).toBeTruthy()
+  expect(screen.getByText('62°C')).toBeTruthy()
+  expect(screen.getByText('180W / 250W')).toBeTruthy()
+  expect(screen.getByText('activity.perfGpuFan 45%')).toBeTruthy()
   // 占用进程（top5）：路径完整显示（不截断，允许换行）
   expect(screen.getByText('activity.perfGpuProcs')).toBeTruthy()
   expect(screen.getByText('1.18 GB')).toBeTruthy()
@@ -94,7 +96,7 @@ it('renders GPU card from the GPU stream (3s 全量样本不再带 GPU)', () => 
   expect(proc.className).toMatch(/break-words/)
   expect(proc.className).not.toMatch(/truncate/)
   // 名称完整显示且允许换行（不能截断成省略号）
-  const name = screen.getByText('GPU 0 · NVIDIA GeForce RTX 2080 Ti')
+  const name = screen.getByText('NVIDIA GeForce RTX 2080 Ti').parentElement!
   expect(name.className).toMatch(/break-words/)
   expect(name.className).not.toMatch(/truncate/)
 })

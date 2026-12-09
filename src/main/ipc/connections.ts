@@ -11,7 +11,8 @@ import * as connections from '../connections'
 import * as secrets from '../data/secrets'
 import { probeLatency, type ProbeTarget } from '../probe'
 import { listLocalKeys, parseSshConfig, readLocalKey } from '../ssh/localSsh'
-import { sshTest, type SshTestInput } from '../sshTest'
+import { sshTest, networkTest, testAccounts, type SshTestInput } from '../sshTest'
+import type { NetworkTestInput, AccountTestInput } from '../../shared/connectionTest'
 
 import { channels } from './channels'
 
@@ -71,9 +72,7 @@ export function registerConnectionIpc(): void {
     secrets.loadSecrets(id)
   )
 
-  ipcMain.handle(channels.secretsDelete, (_e, id: string) =>
-    connections.saveConnectionSecrets(id, { password: '', privateKey: '', passphrase: '' })
-  )
+  ipcMain.handle(channels.secretsDelete, (_e, id: string) => connections.clearConnectionSecrets(id))
 
   /** ~/.ssh 集成：列私钥 / 读私钥 / 解析 config（导入编排在渲染层） */
   ipcMain.handle(channels.localKeysList, (): Promise<LocalSshKey[]> => listLocalKeys())
@@ -83,4 +82,9 @@ export function registerConnectionIpc(): void {
   ipcMain.handle(channels.probeLatency, (_e, targets: ProbeTarget[]) => probeLatency(targets))
 
   ipcMain.handle(channels.sshTest, (_e, input: SshTestInput) => sshTest(input))
+  ipcMain.handle(channels.sshTestNetwork, (_e, input: NetworkTestInput) => networkTest(input))
+  ipcMain.handle(
+    channels.sshTestAccounts,
+    (_e, input: NetworkTestInput & { accounts: AccountTestInput[] }) => testAccounts(input)
+  )
 }

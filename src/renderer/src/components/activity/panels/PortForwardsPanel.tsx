@@ -182,9 +182,8 @@ function ForwardRow({
         </DropdownMenu>
       </div>
       <div className="mt-1 flex flex-wrap gap-x-2 text-caption text-muted">
-        <span>
-          {t(rule.type === 'local' ? 'forward.local' : 'forward.remote')} · {hostName}
-        </span>
+        <span>{t(rule.type === 'local' ? 'forward.local' : 'forward.remote')}</span>
+        <span>{hostName}</span>
         <span>{t(`forward.status.${rule.status}`)}</span>
         <span title={rule.sessionId}>
           {t(rule.owner === 'agent' ? 'forward.agent' : 'forward.user')}
@@ -214,9 +213,8 @@ function ForwardRow({
       {rule.status === 'running' && (
         <div className="mt-2 flex flex-wrap gap-2 text-caption text-muted">
           <span>{t('forward.connections', { count: rule.connections })}</span>
-          <span className="font-mono">
-            ↑ {bytes(rule.bytesUp)} · ↓ {bytes(rule.bytesDown)}
-          </span>
+          <span className="font-mono">↑ {bytes(rule.bytesUp)}</span>
+          <span className="font-mono">↓ {bytes(rule.bytesDown)}</span>
         </div>
       )}
       {(error || rule.error) && (
@@ -353,7 +351,7 @@ function ForwardEditor({
           {select(
             input.hostId,
             (v) => set('hostId', v),
-            hosts.map((h) => ({ value: h.id, label: `${h.name} · ${h.host}` }))
+            hosts.map((h) => ({ value: h.id, label: `${h.name} (${h.host})` }))
           )}
         </ATField>
         <ATField title={t('forward.type')}>

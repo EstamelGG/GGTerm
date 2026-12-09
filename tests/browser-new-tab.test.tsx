@@ -39,7 +39,10 @@ it('creates and selects a blank tab from the open result even without a state ev
   Object.assign(window, {
     aterm: {
       browser: {
-        bookmarks: { list: async () => [], onChanged: () => () => {} },
+        bookmarks: {
+          tree: async () => ({ bookmarks: [], folders: [] }),
+          onTreeChanged: () => () => {}
+        },
         list: async () => ({ tabs: [], foregroundId: null }),
         onChanged: () => () => {},
         onShow: () => () => {},
@@ -95,7 +98,10 @@ it('shows a ready document while images are still loading', async () => {
   Object.assign(window, {
     aterm: {
       browser: {
-        bookmarks: { list: async () => [], onChanged: () => () => {} },
+        bookmarks: {
+          tree: async () => ({ bookmarks: [], folders: [] }),
+          onTreeChanged: () => () => {}
+        },
         list: async () => ({
           foregroundId: 'ready',
           tabs: [

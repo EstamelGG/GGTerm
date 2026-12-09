@@ -291,7 +291,7 @@ export function responseOf(name: string, output: unknown, t: TFunction): string 
         const num = (v: unknown): number => (typeof v === 'number' ? v : 0)
         const total = num(conns?.total)
         const state = total
-          ? `  ● ${t('ai.tool.connUser', { n: num(conns?.user) })} · ${t('ai.tool.connAgent', { n: num(conns?.agent) })}`
+          ? `  ● ${t('ai.tool.connUser', { n: num(conns?.user) })}, ${t('ai.tool.connAgent', { n: num(conns?.agent) })}`
           : num(conns?.pending)
             ? `  ○ ${t('ai.tool.connDialing')}`
             : ''
@@ -347,6 +347,13 @@ export function responseOf(name: string, output: unknown, t: TFunction): string 
   if (typeof output !== 'object' || output === null) return null
   const o = output as Record<string, unknown>
   switch (name) {
+    case 'connect':
+    case 'connect_via': {
+      const username = strOf(o.account, 'username')
+      if (!username) return null
+      const alias = strOf(o.account, 'alias')
+      return `${alias ? `${alias} (${username})` : username}@${strOf(o, 'host')}:${o.port}`
+    }
     case 'execute':
       if (typeof o.output !== 'string') return null
       return o.output.trim() ? o.output.replace(/\s+$/, '') : t('ai.tool.toolNoOutput')
@@ -355,11 +362,11 @@ export function responseOf(name: string, output: unknown, t: TFunction): string 
     case 'probe_latency':
       return typeof o.summary === 'string' && o.summary.trim() ? o.summary : null
     case 'test_connection':
-      return o.ok === true && typeof o.durationMs === 'number' ? `ok · ${o.durationMs}ms` : null
+      return o.ok === true && typeof o.durationMs === 'number' ? `ok (${o.durationMs}ms)` : null
     case 'sftp_stat': {
       const size = o.isDir === true ? 'dir' : typeof o.size === 'number' ? formatSize(o.size) : ''
       const mtime = typeof o.modified === 'number' ? new Date(o.modified).toLocaleString() : ''
-      return [size, mtime].filter(Boolean).join(' · ') || null
+      return [size, mtime].filter(Boolean).join(', ') || null
     }
     case 'compute':
       if (typeof o.digest === 'string' && o.digest) return o.digest
@@ -385,7 +392,7 @@ export function responseOf(name: string, output: unknown, t: TFunction): string 
       const mode = typeof o.mode === 'string' ? o.mode : ''
       const size = typeof o.size === 'number' ? formatSize(o.size) : ''
       const mtime = typeof o.modified === 'number' ? new Date(o.modified).toLocaleString() : ''
-      return [kind, mode, size, mtime].filter(Boolean).join(' · ') || null
+      return [kind, mode, size, mtime].filter(Boolean).join(', ') || null
     }
     case 'local_grep': {
       if (!Array.isArray(o.matches)) return null

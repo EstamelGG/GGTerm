@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { Client, type ClientChannel } from 'ssh2'
 import { sshAlgorithms } from './algorithms'
 import { selectAuth } from '../../shared/sshAuth'
+import { selectHostAccount } from '../../shared/hostAccounts'
 import { createHostVerifier } from './hostKeys'
 import type {
   ConnectionSecrets,
@@ -358,7 +359,7 @@ export class HostLink {
     readonly hostId: string,
     private conn: HostConnection,
     readonly events: HostLinkEvents,
-    private readonly options: { probeOs?: boolean; sessionId?: string } = {}
+    private readonly options: { probeOs?: boolean; sessionId?: string; accountId?: string } = {}
   ) {
     this.sftp = new SftpSession(this, events)
     connectionRegistry.register(this.runtimeState())
@@ -411,6 +412,16 @@ export class HostLink {
 
   get connection(): HostConnection {
     return this.conn
+  }
+
+  get loginAccount(): import('../../shared/types').HostAccount {
+    const account = selectHostAccount(this.conn, this.options.accountId)
+    return {
+      id: account.id,
+      alias: account.alias,
+      username: this.conn.username,
+      authType: this.conn.authType
+    }
   }
 
   update(conn: HostConnection, secrets?: ConnectionSecrets): void {
@@ -741,18 +752,24 @@ export class HostLink {
     const chain = [...this.resolveJumpHops(), this.conn]
     const jumpClients: Client[] = []
     try {
+      let targetSecrets = this.sessionSecrets
+      if (!targetSecrets && this.options.accountId && this.conn.authType !== 'manual') {
+        const saved = secretsStore.loadSecrets(this.hostId)
+        targetSecrets =
+          saved.accounts?.[this.options.accountId] ??
+          (!this.conn.accounts?.length && this.options.accountId === 'default' ? saved : null)
+        if (!targetSecrets)
+          throw new Error(
+            'Authentication credentials for the selected account are missing; no fallback account was used'
+          )
+      }
       let sock: ClientChannel | undefined
       for (let i = 0; i < chain.length - 1; i++) {
         const hopClient = await this.connectHop(chain[i], undefined, sock, signal)
         jumpClients.push(hopClient)
         sock = await this.forwardOut(hopClient, chain[i + 1].host, chain[i + 1].port, signal)
       }
-      const target = await this.connectHop(
-        chain[chain.length - 1],
-        this.sessionSecrets,
-        sock,
-        signal
-      )
+      const target = await this.connectHop(chain[chain.length - 1], targetSecrets, sock, signal)
       if (gen !== this.generation) {
         target.end()
         throw new Error('Connection attempt canceled')

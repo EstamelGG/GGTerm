@@ -95,16 +95,15 @@ export function AppHeader({
             setTab({ kind: 'local' })
           }}
         />
-        <div className={cn('rounded-md', browserHasContent && 'bg-at-accent/10')}>
-          <IconButton
-            variant="toolbar"
-            title={t('browser.tab')}
-            icon={Globe}
-            selected={tab.kind === 'browser'}
-            aria-pressed={tab.kind === 'browser'}
-            onClick={() => setTab({ kind: 'browser' })}
-          />
-        </div>
+        <IconButton
+          variant="toolbar"
+          title={t('browser.tab')}
+          icon={Globe}
+          highlighted={browserHasContent}
+          selected={tab.kind === 'browser'}
+          aria-pressed={tab.kind === 'browser'}
+          onClick={() => setTab({ kind: 'browser' })}
+        />
       </div>
       {hosts.length > 0 && <div className="mx-2 h-4 w-px shrink-0 bg-chrome-sep" />}
       <OverflowTabs

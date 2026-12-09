@@ -407,6 +407,28 @@
   }
 }
 
+.tab-chip-attention {
+  background-color: color-mix(in srgb, var(--at-warn) 12%, transparent);
+  border-color: color-mix(in srgb, var(--at-warn) 60%, transparent);
+  animation: tab-attention-blink 1.6s ease-in-out infinite;
+}
+@keyframes tab-attention-blink {
+  0%,
+  100% {
+    background-color: color-mix(in srgb, var(--at-warn) 12%, transparent);
+    border-color: color-mix(in srgb, var(--at-warn) 60%, transparent);
+  }
+  50% {
+    background-color: color-mix(in srgb, var(--at-warn) 26%, transparent);
+    border-color: var(--at-warn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-chip-attention {
+    animation: none;
+  }
+}
+
 /* 对照 Swift LatencyCellView：加载脉冲与结果数字过渡 */
 @keyframes pulse-soft {
   from {
@@ -690,8 +712,8 @@
    颜色语义（全应用唯一约定，别处不得另起一套）：
      绿 = 此刻已连接 / 琥珀 = 进行中 / 红 = 连接失败 / 灰 = 未连接
    动效语义：
-     流动虚线 = 建链中 · 数据包流光 = 已连接且正在操作 · 旋转虚线环 = 握手中
-     呼吸光环 = AI 正在操作 · 外圈进度环 = 断开已多久（5 分钟走完即归灰）
+     流动虚线 = 建链中，数据包流光 = 已连接且正在操作，旋转虚线环 = 握手中
+     呼吸光环 = AI 正在操作，外圈进度环 = 断开已多久（5 分钟走完即归灰）
      审批：操作在等人工确认 = 数据包与呼吸光环一并转琥珀（topo-edge-pending /
      topo-packet-pending / topo-ring-pending），与审批卡的黄框同语义；线型不变，只换色 + 加强光晕，
      免得与「建链中」的流动虚线撞语义

@@ -47,6 +47,13 @@ export function createConnection(
         ? input.deviceType
         : undefined,
     authType: input.authType ?? 'password',
+    accounts: input.accounts?.map(({ id, alias, username, authType }) => ({
+      id,
+      alias,
+      username,
+      authType
+    })),
+    defaultAccountId: input.defaultAccountId,
     groupId: input.groupId ?? null,
     connectTimeout: input.connectTimeout ?? 20000,
     strictKex: input.strictKex ?? false,

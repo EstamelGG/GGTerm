@@ -533,7 +533,7 @@ function SftpInfoContent({
               ? t('sftp.kindLink')
               : entry.isDir
                 ? t('sftp.kindDir')
-                : `${t('sftp.kindFile')} · ${fmtBytes(entry.size)}`}
+                : `${t('sftp.kindFile')} (${fmtBytes(entry.size)})`}
           </span>
         </div>
       </div>
@@ -607,8 +607,12 @@ function SftpInfoContent({
                 </p>
               ) : (
                 <p className="text-body text-fg select-text">
-                  {detail.childFiles ?? '—'} {t('sftp.infoFiles')} · {detail.childDirs ?? '—'}{' '}
-                  {t('sftp.infoDirs')}
+                  <span>
+                    {detail.childFiles ?? '—'} {t('sftp.infoFiles')}
+                  </span>
+                  <span className="ml-3">
+                    {detail.childDirs ?? '—'} {t('sftp.infoDirs')}
+                  </span>
                 </p>
               )}
             </InfoSection>

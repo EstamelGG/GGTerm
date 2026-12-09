@@ -1,9 +1,10 @@
 import { deviceGuidance } from '../../../shared/device'
+import { hostAccounts } from '../../../shared/hostAccounts'
 import { z } from 'zod'
 import { defineTool } from './shared'
 import { listConnections, listGroups } from '../../data/connections'
 import { groupChain } from '../../../shared/groupTree'
-import type { HostLinkSnapshot, LinkPhase } from '../../../shared/types'
+import type { HostAccount, HostLinkSnapshot, LinkPhase } from '../../../shared/types'
 import { getLink, listLinks } from '../../ssh/link'
 import {
   getAgentLink,
@@ -32,6 +33,7 @@ interface ConnectionRow {
   hostId: string
   name: string
   address: string
+  account?: HostAccount
   phase: LinkPhase
   since: number
   attempt: number | null
@@ -84,6 +86,14 @@ export const connectionTools: AnyTool[] = [
           host: c.host,
           port: c.port,
           username: c.username,
+          accounts: hostAccounts(c).map(({ id, alias, username, authType }) => ({
+            id,
+            alias,
+            username,
+            authType
+          })),
+          defaultAccountId: c.defaultAccountId ?? hostAccounts(c)[0].id,
+          currentAccount: link?.loginAccount ?? null,
           jumpHostIds: c.jumpHostIds ?? [],
           // 所在目录链（根在前，含所在目录；未分组为空数组）
           groupPath: c.groupId ? groupChain(c.groupId, groups).map((g) => g.name) : [],
@@ -123,7 +133,8 @@ export const connectionTools: AnyTool[] = [
         owner: 'user' | 'agent',
         mine: boolean,
         connectionId: string,
-        shells: number
+        shells: number,
+        account?: HostAccount
       ): ConnectionRow => {
         const conn = saved.get(s.hostId)
         return {
@@ -132,7 +143,8 @@ export const connectionTools: AnyTool[] = [
           mine,
           hostId: s.hostId,
           name: nameOf(s.hostId),
-          address: conn ? `${conn.username}@${conn.host}:${conn.port}` : '',
+          address: conn ? `${account?.username ?? conn.username}@${conn.host}:${conn.port}` : '',
+          account,
           phase: s.phase,
           since: s.since,
           attempt: s.attempt ?? null,
@@ -147,13 +159,27 @@ export const connectionTools: AnyTool[] = [
           .filter((s) => isLive(s.phase))
           .map((s) => {
             const link = getLink(s.hostId)
-            return row(s, 'user', false, link?.connectionId ?? '', link?.shells.size ?? 0)
+            return row(
+              s,
+              'user',
+              false,
+              link?.connectionId ?? '',
+              link?.shells.size ?? 0,
+              link?.loginAccount
+            )
           }),
         // AI 会话链路：每会话一条独占传输（含其他会话）；shells = 该会话在该主机上运行中的执行数
         ...listAgentConnections()
           .filter((s) => isLive(s.phase))
           .map((s) =>
-            row(s, 'agent', s.sessionId === invocation.sessionId, s.connectionId, s.shellCount ?? 0)
+            row(
+              s,
+              'agent',
+              s.sessionId === invocation.sessionId,
+              s.connectionId,
+              s.shellCount ?? 0,
+              s.account
+            )
           )
       ]
       // 同一主机可能两侧各有一条：按主机名归组、组内 owner 定序，输出稳定
@@ -162,16 +188,25 @@ export const connectionTools: AnyTool[] = [
   }),
   defineTool('connect', {
     description:
-      'Explicitly establish an SSH connection to a host (routed per its saved config). Reuses an existing connection if already on the saved route; if the actual route differs (e.g. a temporary jump host from a previous connect_via), it tears down and reconnects per the saved config. Other tools auto-connect when needed — use this only for pre-warming or switching back to the saved route.',
-    parameters: z.object({ description: intentSchema, hostId: hostIdSchema }),
-    handler: async ({ hostId }) => {
+      'Establish SSH for this conversation using an optional saved accountId from list_hosts.accounts. Resolve a requested alias or username and call this BEFORE execute or SFTP. Without accountId, retain the current account or use the default for a new connection. An existing connection using a different account must be disconnected first; finish or explicitly stop its work before switching. No fallback to another account on failure. Uses the saved route and reconnects if the route differs from it. Subsequent execute and SFTP reuse this account; saved defaults and other conversations are unchanged.',
+    parameters: z.object({
+      description: intentSchema,
+      hostId: hostIdSchema,
+      accountId: z
+        .string()
+        .optional()
+        .describe(
+          'Saved account ID from list_hosts.accounts. Resolve the requested alias or username first; ask if ambiguous. Omit to keep this conversation’s selected account, or use the default for a new connection.'
+        )
+    }),
+    handler: async ({ hostId, accountId }) => {
       const conn = listConnections().find((c) => c.id === hostId)
       if (!conn) {
         throw new Error(
           `Connection not found: ${hostId}. hostId must be the id field returned by list_hosts — call list_hosts first.`
         )
       }
-      const link = getOrCreateAgentLink(conn)
+      const link = getOrCreateAgentLink(conn, accountId)
       if (link.awaitingCredentials) {
         throw new Error(
           `Host ${conn.name} uses manual auth and is waiting for credentials (enter them in the app first)`
@@ -188,6 +223,7 @@ export const connectionTools: AnyTool[] = [
         host: conn.host,
         port: conn.port,
         connectionId: link.connectionId,
+        account: link.loginAccount,
         phase: link.phase,
         awaiting: link.awaitingCredentials
       }
@@ -199,9 +235,15 @@ export const connectionTools: AnyTool[] = [
     parameters: z.object({
       description: intentSchema,
       hostId: hostIdSchema.describe('Target host id'),
-      viaHostId: hostIdSchema.describe('Jump host id (must not be the target itself)')
+      viaHostId: hostIdSchema.describe('Jump host id (must not be the target itself)'),
+      accountId: z
+        .string()
+        .optional()
+        .describe(
+          'Target account ID from list_hosts.accounts; the jump host still uses its saved default account. Omit to keep the current target account, or use its default on a new connection.'
+        )
     }),
-    handler: async ({ hostId, viaHostId }) => {
+    handler: async ({ hostId, viaHostId, accountId }) => {
       const conn = listConnections().find((c) => c.id === hostId)
       if (!conn) throw new Error(`Connection not found: ${hostId}`)
       const via = listConnections().find((c) => c.id === viaHostId)
@@ -209,7 +251,7 @@ export const connectionTools: AnyTool[] = [
       if (viaHostId === hostId) throw new Error('The jump host must not be the target itself')
       if (via.authType === 'manual')
         throw new Error(`Jump host "${via.name}" uses manual auth and cannot serve as a jump`)
-      const link = getOrCreateAgentLink(conn)
+      const link = getOrCreateAgentLink(conn, accountId)
       if (link.awaitingCredentials)
         throw new Error(
           `Host ${conn.name} uses manual auth and is waiting for credentials (enter them in the app first)`
@@ -226,6 +268,7 @@ export const connectionTools: AnyTool[] = [
         port: conn.port,
         connectionId: link.connectionId,
         viaHostId,
+        account: link.loginAccount,
         phase: link.phase,
         routedVia: via.name
       }

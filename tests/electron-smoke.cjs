@@ -517,7 +517,7 @@ app.on('browser-window-created', (_event, win) => {
     )
     const agentScreenshot = path.resolve('node_modules/.cache/execution-viewer.png')
     fs.writeFileSync(agentScreenshot, (await win.webContents.capturePage()).toPNG())
-    const closeAgentTab = `[...document.querySelectorAll('button')].find(e => e.textContent.trim() === 'agent ui-tes · agent-').parentElement.querySelector('button[aria-label="Close"]').click()`
+    const closeAgentTab = `[...document.querySelectorAll('button')].find(e => e.textContent.trim() === 'agent ui-tes (agent-)').parentElement.querySelector('button[aria-label="Close"]').click()`
     await win.webContents.executeJavaScript(closeAgentTab)
     await waitFor(
       win,
@@ -538,7 +538,7 @@ app.on('browser-window-created', (_event, win) => {
     )
     await waitFor(
       win,
-      `!document.querySelector('[role="dialog"]') && ![...document.querySelectorAll('button')].some(e => e.textContent.trim() === 'agent ui-tes · agent-')`
+      `!document.querySelector('[role="dialog"]') && ![...document.querySelectorAll('button')].some(e => e.textContent.trim() === 'agent ui-tes (agent-)')`
     )
     assert.deepEqual(terminated, ['agent-ui-remote'])
     // Finished executions remain available when the user explicitly reopens the viewer.
@@ -562,7 +562,7 @@ app.on('browser-window-created', (_event, win) => {
     )
     await waitFor(
       win,
-      `document.querySelector('[aria-label="Read-only shell output"] .xterm') && [...document.querySelectorAll('button')].some(e => e.textContent.trim() === 'agent other- · agent-')`
+      `document.querySelector('[aria-label="Read-only shell output"] .xterm') && [...document.querySelectorAll('button')].some(e => e.textContent.trim() === 'agent other- (agent-)')`
     )
     assert(reads.some(([owner, id]) => owner === 'other-test' && id === 'agent-ui-other'))
     assert.deepEqual(terminated, ['agent-ui-remote'])

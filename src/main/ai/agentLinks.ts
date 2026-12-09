@@ -3,9 +3,10 @@ import { BrowserWindow } from 'electron'
 import { HostLink, getLink, removeLink } from '../ssh/link'
 import type { HostConnection, HostStateEvent, SshConnectionSession } from '../../shared/types'
 import { executions } from './exec'
+import { selectHostAccount } from '../../shared/hostAccounts'
 
 export const agentConnectionContext = new AsyncLocalStorage<string>()
-const links = new Map<string, { sessionId: string; link: HostLink }>()
+const links = new Map<string, { sessionId: string; accountId: string; link: HostLink }>()
 const keyOf = (hostId: string): string => {
   const owner = agentConnectionContext.getStore()
   if (!owner) throw new Error('Agent connection requires an AI session')
@@ -35,11 +36,25 @@ export function findTransferSession(
   return undefined
 }
 
-export function getOrCreateAgentLink(conn: HostConnection): HostLink {
+export function getOrCreateAgentLink(conn: HostConnection, accountId?: string): HostLink {
   const key = keyOf(conn.id)
   const existing = links.get(key)
+  const account = selectHostAccount(conn, accountId ?? existing?.accountId)
+  const selected = { ...conn, username: account.username, authType: account.authType }
   if (existing) {
-    existing.link.update(conn)
+    if (account.id !== existing.accountId)
+      throw new Error(
+        'This conversation already has a connection using another account. Finish or stop its running work, then disconnect and connect with the requested accountId. Other conversations are unaffected.'
+      )
+    const previous = existing.link.connection
+    if (
+      previous &&
+      (previous.username !== account.username || previous.authType !== account.authType)
+    )
+      throw new Error(
+        'The selected account was changed. Disconnect and reconnect before continuing; no fallback account was used.'
+      )
+    existing.link.update(selected)
     return existing.link
   }
   const sessionId = agentConnectionContext.getStore()!
@@ -59,7 +74,7 @@ export function getOrCreateAgentLink(conn: HostConnection): HostLink {
   const noop = (): void => {}
   const link = new HostLink(
     conn.id,
-    conn,
+    selected,
     {
       onHostState: sendState,
       onShellState: noop,
@@ -73,9 +88,9 @@ export function getOrCreateAgentLink(conn: HostConnection): HostLink {
       },
       onSftpMeasure: noop
     },
-    { probeOs: false, sessionId }
+    { probeOs: false, sessionId, accountId: account.id }
   )
-  links.set(key, { sessionId, link })
+  links.set(key, { sessionId, accountId: account.id, link })
   return link
 }
 
@@ -94,6 +109,7 @@ function runningExecutionsOf(sessionId: string, hostId: string): number {
 export function listAgentConnections(): SshConnectionSession[] {
   return [...links.values()].map(({ sessionId, link }) => ({
     connectionId: link.connectionId,
+    account: link.loginAccount,
     hostId: link.hostId,
     owner: 'agent',
     sessionId,

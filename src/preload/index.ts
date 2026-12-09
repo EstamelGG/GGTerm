@@ -2,7 +2,13 @@ import type { LocalShells, LocalTerminalEvent, LocalTerminalSession } from '../s
 import type { AppUpdateResult } from '../shared/appUpdate'
 import type { AgentQuestion } from '../shared/agentQuestion'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { BrowserBookmark, BrowserBookmarkInput } from '../shared/browserBookmarks'
+import type {
+  BrowserBookmark,
+  BrowserBookmarkInput,
+  BrowserBookmarkTree,
+  BrowserBookmarkFolder,
+  BrowserBookmarkFolderInput
+} from '../shared/browserBookmarks'
 import type { BrowserState, BrowserTab, BrowserBounds, AiBrowserReference } from '../shared/browser'
 import { electronAPI } from '@electron-toolkit/preload'
 import type { EncodingMode, FileEncoding } from '../shared/encoding'
@@ -37,7 +43,13 @@ import type {
   SshConnectionSession
 } from '../shared/types'
 import type { ProtectedFolder } from '../shared/localAccess'
-import type { SshTestInput } from '../main/sshTest'
+import type {
+  SshTestInput,
+  NetworkTestInput,
+  NetworkTestResult,
+  AccountTestInput,
+  AccountsTestResult
+} from '../shared/connectionTest'
 import type { ExecutionSnapshot, HumanInputRequest, HumanInputResolved } from '../shared/execution'
 import type { PortForward, PortForwardAction, PortForwardInput } from '../shared/portForward'
 
@@ -104,6 +116,21 @@ const api = {
   },
   browser: {
     bookmarks: {
+      tree: (): Promise<BrowserBookmarkTree> => ipcRenderer.invoke('browser:bookmarks-tree'),
+      createFolder: (input: BrowserBookmarkFolderInput): Promise<BrowserBookmarkFolder> =>
+        ipcRenderer.invoke('browser:bookmark-folder-create', input),
+      updateFolder: (
+        id: string,
+        input: Partial<BrowserBookmarkFolderInput>
+      ): Promise<BrowserBookmarkFolder> =>
+        ipcRenderer.invoke('browser:bookmark-folder-update', id, input),
+      deleteFolder: (id: string): Promise<void> =>
+        ipcRenderer.invoke('browser:bookmark-folder-delete', id),
+      onTreeChanged: (cb: (tree: BrowserBookmarkTree) => void): (() => void) => {
+        const listener = (_event: unknown, tree: BrowserBookmarkTree): void => cb(tree)
+        ipcRenderer.on('browser:bookmarks-tree-changed', listener)
+        return () => ipcRenderer.removeListener('browser:bookmarks-tree-changed', listener)
+      },
       list: (): Promise<BrowserBookmark[]> => ipcRenderer.invoke('browser:bookmarks-list'),
       save: (input: BrowserBookmarkInput): Promise<BrowserBookmark> =>
         ipcRenderer.invoke('browser:bookmarks-save', input),
@@ -330,7 +357,12 @@ const api = {
   },
   ssh: {
     /** 真实建连测试：成功 resolve，失败 reject */
-    test: (input: SshTestInput): Promise<void> => ipcRenderer.invoke('ssh:test', input)
+    test: (input: SshTestInput): Promise<void> => ipcRenderer.invoke('ssh:test', input),
+    testNetwork: (input: NetworkTestInput): Promise<NetworkTestResult> =>
+      ipcRenderer.invoke('ssh:testNetwork', input),
+    testAccounts: (
+      input: NetworkTestInput & { accounts: AccountTestInput[] }
+    ): Promise<AccountsTestResult> => ipcRenderer.invoke('ssh:testAccounts', input)
   },
   localSsh: {
     /** 列 ~/.ssh 下的私钥（读内容验证过） */

@@ -12,6 +12,7 @@ export function ATTextField({
   placeholder = '',
   className,
   autoFocus,
+  maxLength,
   onKeyDown,
   disabled,
   'aria-label': ariaLabel
@@ -21,6 +22,7 @@ export function ATTextField({
   placeholder?: string
   className?: string
   autoFocus?: boolean
+  maxLength?: number
   onKeyDown?: React.KeyboardEventHandler<HTMLInputElement>
   disabled?: boolean
   'aria-label'?: string
@@ -35,6 +37,7 @@ export function ATTextField({
       value={value}
       placeholder={placeholder}
       autoFocus={autoFocus}
+      maxLength={maxLength}
       onKeyDown={onKeyDown}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value)}

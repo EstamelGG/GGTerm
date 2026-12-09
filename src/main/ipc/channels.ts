@@ -20,6 +20,8 @@ export const channels = {
   localeGet: 'locale:get',
   probeLatency: 'probe:latency',
   sshTest: 'ssh:test',
+  sshTestNetwork: 'ssh:testNetwork',
+  sshTestAccounts: 'ssh:testAccounts',
   hostConnect: 'host:connect',
   osProbe: 'os:probe',
   hostSubmitAuth: 'host:submitAuth',

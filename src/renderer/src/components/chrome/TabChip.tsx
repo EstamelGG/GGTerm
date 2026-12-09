@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import { X, LoaderCircle } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { IconButton } from '@/components/ui/IconButton'
@@ -11,6 +11,7 @@ interface TabChipProps {
   title: string
   icon?: LucideIcon
   loading?: boolean
+  attention?: string
   /** 状态点视觉（lib/linkPhase 工厂产出：linkStateDot / shellStateDot / solidDot） */
   statusColor?: StateDotVisual
   selected: boolean
@@ -31,6 +32,7 @@ export function TabChip({
   title,
   icon: Icon,
   loading = false,
+  attention,
   statusColor,
   selected,
   accentBorder = true,
@@ -42,6 +44,7 @@ export function TabChip({
   titleColor,
   maxWidth
 }: TabChipProps): React.JSX.Element {
+  const attentionId = useId()
   const chipFill = selected ? 'bg-at-accent/10' : 'bg-transparent hover:bg-hover/70'
   const chipBorder = cn(
     'border',
@@ -50,16 +53,21 @@ export function TabChip({
 
   return (
     <div
+      data-attention={attention ? 'true' : undefined}
       className={cn(
         'no-drag flex min-h-6 shrink-0 items-center rounded-md transition-colors duration-100',
         chipFill,
-        chipBorder
+        chipBorder,
+        attention && 'tab-chip-attention'
       )}
       style={maxWidth !== undefined ? { maxWidth } : undefined}
       onContextMenu={onContextMenu}
     >
       <button
         type="button"
+        aria-pressed={selected}
+        aria-describedby={attention ? attentionId : undefined}
+        title={attention ? `${title}\n${attention}` : undefined}
         className={cn(
           'flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md py-px pl-2 outline-none focus-visible:ring-1 focus-visible:ring-at-accent',
           showClose ? 'pr-0.5' : 'pr-2.5'
@@ -76,7 +84,10 @@ export function TabChip({
             <Icon
               size={11}
               strokeWidth={2.2}
-              className={selected ? 'shrink-0 text-fg' : 'shrink-0 text-muted'}
+              className={cn(
+                'shrink-0',
+                attention ? 'text-warn' : selected ? 'text-fg' : 'text-muted'
+              )}
             />
           )
         )}
@@ -84,13 +95,18 @@ export function TabChip({
         <span
           className={cn(
             'min-w-0 max-w-48 truncate font-medium text-minor leading-5',
-            selected ? 'text-fg' : 'text-muted'
+            selected || attention ? 'text-fg' : 'text-muted'
           )}
           style={titleColor ? { color: titleColor } : undefined}
         >
           {title}
         </span>
         {children}
+        {attention && (
+          <span id={attentionId} hidden>
+            {attention}
+          </span>
+        )}
       </button>
       {showClose && onClose && <CloseChipButton onClick={onClose} />}
     </div>

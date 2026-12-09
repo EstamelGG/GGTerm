@@ -246,7 +246,7 @@ export function PerformancePanel({ hostId }: { hostId: string }): React.JSX.Elem
         <div className="flex flex-col gap-1">
           <div className="text-caption text-muted">{t('activity.perfCpuCores')}</div>
           {sample.perCore.length === 0 ? (
-            <div className="py-2 text-center text-caption text-muted/50">···</div>
+            <div className="py-2 text-center text-caption text-muted/50">…</div>
           ) : (
             sample.perCore.map((v, i) => (
               <div key={i} className="flex items-center gap-2">
@@ -327,7 +327,8 @@ export function PerformancePanel({ hostId }: { hostId: string }): React.JSX.Elem
                 {/* 名称完整显示、允许换行（型号可能很长，不做省略号截断） */}
                 <div className="flex items-start justify-between gap-2">
                   <span className="min-w-0 flex-1 break-words text-body text-fg">
-                    {t('activity.perfGpuIndex', { index: g.index })} · {g.name || '—'}
+                    {t('activity.perfGpuIndex', { index: g.index })}{' '}
+                    <span className="ml-2">{g.name || '—'}</span>
                   </span>
                   {g.driver !== '' && (
                     <span className="shrink-0 font-mono text-caption text-muted">{g.driver}</span>
@@ -357,7 +358,11 @@ export function PerformancePanel({ hostId }: { hostId: string }): React.JSX.Elem
                   </span>
                 </div>
                 {meta.length > 0 && (
-                  <div className="font-mono text-caption text-muted">{meta.join(' · ')}</div>
+                  <div className="flex flex-wrap gap-x-2 font-mono text-caption text-muted">
+                    {meta.map((item, index) => (
+                      <span key={index}>{item}</span>
+                    ))}
+                  </div>
                 )}
                 {/* 占用显存最多的计算进程（top5）：路径完整显示、允许换行 */}
                 {g.procs.length > 0 && (

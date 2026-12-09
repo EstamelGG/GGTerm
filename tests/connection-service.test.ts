@@ -75,6 +75,29 @@ beforeEach(() => {
   })
 })
 
+it('trims account aliases without changing login usernames or storing credential fields', () => {
+  const result = service.updateConnection('host', {
+    accounts: [
+      {
+        id: 'admin',
+        alias: '  管理员  ',
+        username: 'root',
+        authType: 'password',
+        password: 'not-metadata'
+      } as import('../src/shared/types').HostAccount
+    ]
+  })!
+  expect(result.accounts).toEqual([
+    { id: 'admin', alias: '管理员', username: 'root', authType: 'password' }
+  ])
+  expect(result.username).toBe('root')
+  expect(() =>
+    service.updateConnection('host', {
+      accounts: [{ ...result.accounts![0], alias: 'x'.repeat(81) }]
+    })
+  ).toThrow('80 characters')
+})
+
 it('saves credentials before publishing the connection and refreshes monitoring once', () => {
   mocks.update.mockImplementationOnce((_id, patch) => {
     expect(mocks.credentials.host.password).toBe('new')
@@ -188,4 +211,94 @@ it('rejects competing edits while asynchronous deletion is in progress', async (
   release()
   await deletion
   expect(() => connectionRegistry.assertAvailable('host')).not.toThrow()
+})
+
+const accounts = [
+  { id: 'one', username: 'root', authType: 'password' as const },
+  { id: 'two', username: 'deploy', authType: 'password' as const }
+]
+const secret = (password: string): ConnectionSecrets => ({
+  password,
+  privateKey: '',
+  passphrase: ''
+})
+
+it('migrates a legacy credential and switches defaults without losing the other account', () => {
+  service.updateConnection(
+    'host',
+    { accounts, defaultAccountId: 'one' },
+    {
+      accounts: { two: secret('second') }
+    }
+  )
+  expect(mocks.credentials.host.accounts).toEqual({ one: secret('old'), two: secret('second') })
+  service.updateConnection('host', { defaultAccountId: 'two' })
+  expect(mocks.records[0]).toMatchObject({
+    username: 'deploy',
+    authType: 'password',
+    defaultAccountId: 'two'
+  })
+  expect(mocks.credentials.host.password).toBe('second')
+  expect(mocks.credentials.host.accounts?.one.password).toBe('old')
+})
+
+it('keeps legacy credential and username updates in sync with the default account', () => {
+  service.updateConnection('host', { accounts, defaultAccountId: 'one' })
+  service.updateConnection('host', { username: 'admin' }, { password: 'new' })
+  expect(mocks.records[0].accounts?.[0].username).toBe('admin')
+  expect(mocks.credentials.host.accounts?.one.password).toBe('new')
+})
+
+it('removes deleted account secrets and strips secret fields from metadata', () => {
+  service.updateConnection(
+    'host',
+    { accounts },
+    { accounts: { one: secret('first'), two: secret('second') } }
+  )
+  service.updateConnection('host', {
+    accounts: [{ ...accounts[1], ...secret('must not be published') }],
+    defaultAccountId: 'two'
+  })
+  expect(mocks.records[0].accounts).toEqual([accounts[1]])
+  expect(mocks.credentials.host.accounts).toEqual({ two: secret('second') })
+})
+
+it('rolls back every credential when a multi-account save fails', () => {
+  service.updateConnection(
+    'host',
+    { accounts },
+    { accounts: { one: secret('first'), two: secret('second') } }
+  )
+  const previous = structuredClone(mocks.credentials.host)
+  mocks.update.mockImplementationOnce(() => {
+    throw new Error('disk full')
+  })
+  expect(() =>
+    service.updateConnection(
+      'host',
+      { defaultAccountId: 'two' },
+      {
+        accounts: { two: secret('changed') }
+      }
+    )
+  ).toThrow('disk full')
+  expect(mocks.credentials.host).toEqual(previous)
+})
+
+it('validates account identities and clears every account on explicit deletion', async () => {
+  expect(() => service.updateConnection('host', { accounts: [] })).toThrow()
+  expect(() => service.updateConnection('host', { accounts: [accounts[0], accounts[0]] })).toThrow()
+  expect(() =>
+    service.updateConnection('host', { accounts, defaultAccountId: 'missing' })
+  ).toThrow()
+  expect(mocks.save).not.toHaveBeenCalled()
+  service.updateConnection(
+    'host',
+    { accounts },
+    { accounts: { one: secret('first'), two: secret('second') } }
+  )
+  service.clearConnectionSecrets('host')
+  expect(mocks.credentials.host.accounts).toEqual({ one: secret(''), two: secret('') })
+  await service.deleteConnection('host')
+  expect(mocks.credentials.host.accounts).toEqual({})
 })

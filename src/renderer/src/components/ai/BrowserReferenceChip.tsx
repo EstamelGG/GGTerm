@@ -20,7 +20,7 @@ export function BrowserReferenceChip({
       <Icon size={12} className="shrink-0" />
       <span className="min-w-0 truncate">
         {reference.title || reference.url}
-        {reference.element ? ` · ${reference.element.tagName}` : ''}
+        {reference.element ? ` (${reference.element.tagName})` : ''}
       </span>
       {onRemove && (
         <IconButton icon={X} frame={18} title={t('browser.removeReference')} onClick={onRemove} />

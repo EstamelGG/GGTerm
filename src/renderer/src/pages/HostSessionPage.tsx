@@ -167,7 +167,7 @@ export function HostSessionPage({
               })),
               ...agentTasks.map((task) => ({
                 id: task.executionId,
-                title: `agent ${task.sessionId.slice(0, 6)} · ${task.executionId.slice(0, 6)}`,
+                title: `agent ${task.sessionId.slice(0, 6)} (${task.executionId.slice(0, 6)})`,
                 statusColor: shellStateDot(
                   task.status === 'running'
                     ? 'connected'
@@ -207,7 +207,7 @@ export function HostSessionPage({
           />
           <span className="text-caption text-muted">
             {activeAgent ? (
-              `agent · ${t(`execution.${activeAgent.status}`)}`
+              `agent (${t(`execution.${activeAgent.status}`)})`
             ) : (
               <LinkStatusPill host={host} />
             )}

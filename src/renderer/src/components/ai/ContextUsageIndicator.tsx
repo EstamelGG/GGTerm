@@ -40,7 +40,7 @@ export function ContextUsageIndicator({
     usage?.modelKey === modelKey && usage.contextWindow === contextWindow ? usage : undefined
   const percent = current ? Math.round((current.inputTokens / contextWindow) * 100) : undefined
   const text = current
-    ? `${current.source === 'estimate' ? '≈ ' : ''}${compactNumber.format(current.inputTokens)} / ${compactNumber.format(contextWindow)} · ${percent}%`
+    ? `${current.source === 'estimate' ? '≈ ' : ''}${compactNumber.format(current.inputTokens)} / ${compactNumber.format(contextWindow)} (${percent}%)`
     : `— / ${compactNumber.format(contextWindow)}`
   const title = current
     ? t(current.source === 'estimate' ? 'ai.contextUsageEstimate' : 'ai.contextUsageReported', {

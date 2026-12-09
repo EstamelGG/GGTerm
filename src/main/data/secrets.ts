@@ -18,7 +18,12 @@ export function saveSecrets(id: string, secrets: Partial<ConnectionSecrets>): vo
   const next = [
     secrets.password !== undefined ? seal(secrets.password) : old[0],
     secrets.privateKey !== undefined ? seal(secrets.privateKey) : old[1],
-    secrets.passphrase !== undefined ? seal(secrets.passphrase) : old[2]
+    secrets.passphrase !== undefined ? seal(secrets.passphrase) : old[2],
+    secrets.accounts !== undefined
+      ? Object.keys(secrets.accounts).length
+        ? seal(JSON.stringify(secrets.accounts))
+        : ''
+      : (old[3] ?? '')
   ]
   if (next.every((v) => !v)) delete all[id]
   else all[id] = next
@@ -27,10 +32,13 @@ export function saveSecrets(id: string, secrets: Partial<ConnectionSecrets>): vo
 
 export function loadSecrets(id: string): ConnectionSecrets {
   const entry = store.get('secrets')[id] ?? ['', '', '']
+  const accountData = entry[3] ? open(entry[3]) : undefined
+  if (entry[3] && !accountData) throw new Error('Unable to decrypt saved account credentials')
   return {
     password: open(entry[0]),
     privateKey: open(entry[1]),
-    passphrase: open(entry[2])
+    passphrase: open(entry[2]),
+    accounts: accountData ? JSON.parse(accountData) : {}
   }
 }
 

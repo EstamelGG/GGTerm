@@ -182,8 +182,9 @@ export function BrowserPage({
             <TabChip
               key={tab.id}
               title={tab.url === 'about:blank' ? t('browser.blankTab') : tab.title}
-              icon={Globe}
-              loading={tab.loading}
+              icon={tab.certificateError ? ShieldAlert : Globe}
+              loading={tab.loading && !tab.certificateError}
+              attention={tab.certificateError ? t('browser.certificatePending') : undefined}
               selected={selected === tab.id}
               showClose={!tab.controlling}
               maxWidth={180}

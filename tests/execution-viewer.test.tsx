@@ -155,12 +155,12 @@ it('closing an agent tab requires confirmation, and cancelling keeps the shell a
       onToast={() => {}}
     />
   )
-  fireEvent.click(screen.getByRole('button', { name: 'agent one · first' }))
+  fireEvent.click(screen.getByRole('button', { name: 'agent one (first)' }))
   expect(screen.getByText('execution.closeTabConfirm')).toBeTruthy()
   expect(api.terminate).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
   expect(api.terminate).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'agent one · first' }))
+  fireEvent.click(screen.getByRole('button', { name: 'agent one (first)' }))
   const confirm = screen
     .getAllByRole('button', { name: 'common.close' })
     .find((b) => !b.hasAttribute('data-slot'))!

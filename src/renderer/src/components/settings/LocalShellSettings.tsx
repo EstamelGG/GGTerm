@@ -71,12 +71,12 @@ export function LocalShellSettings(): React.JSX.Element {
             <SelectItem value="system">{t('localTerminal.systemDefault')}</SelectItem>
             {unavailable && (
               <SelectItem value={selected} disabled>
-                {selected} · {t('localTerminal.unavailable')}
+                {selected} ({t('localTerminal.unavailable')})
               </SelectItem>
             )}
             {scan.shells.map((shell) => (
               <SelectItem key={shell.path} value={shell.path}>
-                {shell.label} · <span className="font-mono">{shell.path}</span>
+                {shell.label} <span className="ml-2 font-mono">{shell.path}</span>
               </SelectItem>
             ))}
           </SelectContent>

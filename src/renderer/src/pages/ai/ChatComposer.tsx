@@ -326,7 +326,7 @@ export function ChatComposer({
       </div>
 
       <div className="flex flex-col gap-2">
-        {/* 大输入容器：光圈三态（审批/输入黄闪 · 会话活动彩虹 · 空闲普通描边+聚焦绿边） */}
+        {/* 大输入容器：光圈三态（审批/输入黄闪、会话活动彩虹、空闲普通描边+聚焦绿边） */}
         <div
           className={cn(
             'rounded-[var(--at-panel-radius)] border bg-raised transition-colors duration-100',
@@ -427,7 +427,7 @@ export function ChatComposer({
                       >
                         <span className="font-mono text-minor text-fg">/{id}</span>
                         <span className="ml-auto truncate text-caption text-muted">
-                          {t(`ai.cmd.${id}Label`)} · {t(`ai.cmd.${id}Desc`)}
+                          {t(`ai.cmd.${id}Label`)}：{t(`ai.cmd.${id}Desc`)}
                         </span>
                       </button>
                     ))

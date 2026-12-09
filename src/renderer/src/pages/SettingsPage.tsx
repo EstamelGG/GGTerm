@@ -410,7 +410,8 @@ export function SettingsPage({
               <span className="text-caption text-muted">v{__APP_VERSION__}</span>
               <AppUpdate />
               <span className="mt-4 text-caption text-muted">
-                {t('settings.aboutBuildTime')} · {new Date(__BUILD_TIME__).toLocaleString()}
+                {t('settings.aboutBuildTime')}{' '}
+                <span className="ml-2">{new Date(__BUILD_TIME__).toLocaleString()}</span>
               </span>
             </div>
           </section>

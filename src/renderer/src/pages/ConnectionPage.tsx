@@ -260,7 +260,7 @@ export default function ConnectionPage({
       const items = await Promise.all(
         targets.map(async (c) => {
           const s = await window.aterm.secrets.load(c.id)
-          const item: Record<string, string | number> = {
+          const item: Record<string, unknown> = {
             name: c.name,
             host: c.host,
             port: c.port,
@@ -271,6 +271,13 @@ export default function ConnectionPage({
           if (s.privateKey) {
             item.privateKey = s.privateKey
             if (s.passphrase) item.passphrase = s.passphrase
+          }
+          if (c.accounts?.length) {
+            item.defaultAccountId = c.defaultAccountId
+            item.accounts = c.accounts.map((account) => ({
+              ...account,
+              ...s.accounts?.[account.id]
+            }))
           }
           return item
         })
@@ -295,6 +302,8 @@ export default function ConnectionPage({
             port: c.port,
             username: c.username,
             authType: c.authType,
+            accounts: c.accounts,
+            defaultAccountId: c.defaultAccountId,
             groupId: c.groupId,
             connectTimeout: c.connectTimeout,
             strictKex: c.strictKex,

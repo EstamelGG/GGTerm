@@ -5,6 +5,19 @@ import type { UIMessage, UIMessageChunk } from 'ai'
 /** 对照 ATerminal-Swift Models/HostConnection.swift 的 AuthType */
 export type AuthType = 'password' | 'privateKey' | 'manual'
 
+export interface HostAccount {
+  id: string
+  alias?: string
+  username: string
+  authType: AuthType
+}
+
+export interface AccountSecrets {
+  password: string
+  privateKey: string
+  passphrase: string
+}
+
 /** 连接记录（不含凭据；凭据经 safeStorage 单独存取） */
 export interface HostConnection {
   id: string
@@ -14,6 +27,9 @@ export interface HostConnection {
   username: string
   deviceType?: import('./device').DeviceType
   authType: AuthType
+  /** 默认账号映射到 username/authType，兼容所有已有连接入口。 */
+  accounts?: HostAccount[]
+  defaultAccountId?: string
   groupId: string | null
   /** 连接超时（ms），默认 20000 */
   connectTimeout: number
@@ -76,10 +92,8 @@ export interface ServerNote {
 }
 
 /** 每连接凭据（对照 KeychainSecrets.ConnectionSecrets） */
-export interface ConnectionSecrets {
-  password: string
-  privateKey: string
-  passphrase: string
+export interface ConnectionSecrets extends AccountSecrets {
+  accounts?: Record<string, AccountSecrets>
 }
 
 /** ~/.ssh 下的私钥文件（连接表单密钥选择器用） */
@@ -498,6 +512,7 @@ export interface AiConfig {
 /** One actual SSH transport, distinct from a saved host configuration or shell channel. */
 export interface SshConnectionSession extends HostLinkSnapshot {
   connectionId: string
+  account?: HostAccount
   owner: 'user' | 'agent'
   sessionId?: string
   shellCount?: number

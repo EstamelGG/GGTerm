@@ -16,7 +16,7 @@ it('区分估算、供应商输入量和压缩状态，切换模型/窗口后不
     phase: 'compressing'
   }
   const view = render(<ContextUsageIndicator usage={usage} modelKey="a" contextWindow={32768} />)
-  expect(screen.getByText('≈ 8.2K / 32.8K · 25%')).toBeTruthy()
+  expect(screen.getByText('≈ 8.2K / 32.8K (25%)')).toBeTruthy()
   expect(screen.getByText('ai.contextCompressing')).toBeTruthy()
   expect(screen.getByTitle('ai.contextUsageEstimate')).toBeTruthy()
   view.rerender(
@@ -26,7 +26,7 @@ it('区分估算、供应商输入量和压缩状态，切换模型/窗口后不
       contextWindow={32768}
     />
   )
-  expect(screen.getByText('4.1K / 32.8K · 13%')).toBeTruthy()
+  expect(screen.getByText('4.1K / 32.8K (13%)')).toBeTruthy()
   expect(screen.getByTitle('ai.contextUsageReported')).toBeTruthy()
   expect(screen.queryByText('ai.contextCompressing')).toBeNull()
   view.rerender(<ContextUsageIndicator usage={usage} modelKey="b" contextWindow={32768} />)

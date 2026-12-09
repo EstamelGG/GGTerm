@@ -121,7 +121,7 @@ it('opens port forwarding globally without a shell and preselects a host for cre
   expect(screen.queryByText('activity.noFocusedHost')).toBeNull()
   act(() => usePortForwardsStore.getState().open('b', true))
   const dialog = await screen.findByRole('dialog')
-  expect(within(dialog).getByText('Host b · b')).toBeTruthy()
+  expect(within(dialog).getByText('Host b (b)')).toBeTruthy()
   expect(useWorkspaceStore.getState()).toMatchObject({ activePanel: 'forwards', sidebarOpen: true })
   const rule = {
     ...host('b').conn,

@@ -219,9 +219,9 @@ export function PerfCell({ sample }: { sample: PerfSample | null }): React.JSX.E
           `DISK ${fmtTotal(sample.diskTotal)}`
         ]
           .filter((x): x is string => x !== null)
-          .join(' · ')
+          .join('\n')
       : sample
-        ? `MEM ${fmtTotal(sample.memTotal)} · DISK ${fmtTotal(sample.diskTotal)}`
+        ? `MEM ${fmtTotal(sample.memTotal)}\nDISK ${fmtTotal(sample.diskTotal)}`
         : ''
 
   return (

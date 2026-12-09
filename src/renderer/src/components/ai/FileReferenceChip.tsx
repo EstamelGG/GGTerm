@@ -15,7 +15,7 @@ export function FileReferenceChip({
   return (
     <span
       className="inline-flex max-w-full items-center gap-1 rounded-md border border-line bg-raised px-2 py-1 text-caption"
-      title={`${file.hostName} · ${file.username}@${file.host}:${file.port}\n${file.path}`}
+      title={`${file.hostName}\n${file.username}@${file.host}:${file.port}\n${file.path}`}
     >
       <Icon size={12} className="shrink-0" />
       <span className="min-w-0 truncate">

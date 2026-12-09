@@ -15,6 +15,8 @@ export interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonEl
   tone?: 'accent' | 'muted'
   /** 受控选中/打开态（如 Popover 打开中的眼睛） */
   selected?: boolean
+  /** 工具栏入口仍有活跃内容，即使当前没有选中。 */
+  highlighted?: boolean
   strokeWidth?: number
   variant?: 'ghost' | 'toolbar'
   filled?: boolean
@@ -30,6 +32,7 @@ export function IconButton({
   variant = 'ghost',
   filled = false,
   selected = false,
+  highlighted = false,
   strokeWidth = 2.2,
   className,
   title,
@@ -48,9 +51,16 @@ export function IconButton({
           variant === 'toolbar'
             ? cn(
                 'border border-transparent hover:text-fg',
-                selected
-                  ? 'text-at-accent bg-at-accent/10'
-                  : cn('text-muted hover:bg-hover', filled ? 'bg-raised' : 'bg-transparent')
+                highlighted
+                  ? cn(
+                      'text-fg',
+                      selected
+                        ? 'border-at-accent/80 bg-at-accent/45 hover:bg-at-accent/50'
+                        : 'border-at-accent/60 bg-at-accent/30 hover:bg-at-accent/40'
+                    )
+                  : selected
+                    ? 'text-at-accent bg-at-accent/10'
+                    : cn('text-muted hover:bg-hover', filled ? 'bg-raised' : 'bg-transparent')
               )
             : cn(
                 'hover:bg-hover/80',

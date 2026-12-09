@@ -16,7 +16,11 @@ import {
   saveBrowserBookmark,
   updateBrowserBookmark,
   deleteBrowserBookmark,
-  onBrowserBookmarksChanged
+  onBrowserBookmarksChanged,
+  browserBookmarkTree,
+  createBrowserBookmarkFolder,
+  updateBrowserBookmarkFolder,
+  deleteBrowserBookmarkFolder
 } from './data/browserBookmarks'
 import {
   automateBrowser,
@@ -623,7 +627,10 @@ export function installBrowser(target: BrowserWindow): void {
   })
   offBookmarks?.()
   offBookmarks = onBrowserBookmarksChanged((items) => {
-    if (!target.isDestroyed()) target.webContents.send('browser:bookmarks-changed', items)
+    if (!target.isDestroyed()) {
+      target.webContents.send('browser:bookmarks-changed', items)
+      target.webContents.send('browser:bookmarks-tree-changed', browserBookmarkTree())
+    }
   })
   browserPartition = `browser-${randomUUID()}`
   app.on('certificate-error', onCertificateError)
@@ -669,6 +676,10 @@ export function registerBrowserIpc(): void {
   handle('cancel-pick', cancelBrowserPicker)
   handle('list', browserState)
   handle('bookmarks-list', listBrowserBookmarks)
+  handle('bookmarks-tree', browserBookmarkTree)
+  handle('bookmark-folder-create', createBrowserBookmarkFolder)
+  handle('bookmark-folder-update', updateBrowserBookmarkFolder)
+  handle('bookmark-folder-delete', deleteBrowserBookmarkFolder)
   handle('bookmarks-save', saveBrowserBookmark)
   handle('bookmarks-update', updateBrowserBookmark)
   handle('bookmarks-delete', deleteBrowserBookmark)

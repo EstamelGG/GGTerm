@@ -17,8 +17,9 @@ vi.mock('electron-store', () => ({
     get(key: string): unknown {
       return structuredClone(state.stores.get(this.name)![key])
     }
-    set(key: string, value: unknown): void {
-      state.stores.get(this.name)![key] = structuredClone(value)
+    set(key: string | Record<string, unknown>, value?: unknown): void {
+      if (typeof key === 'string') state.stores.get(this.name)![key] = structuredClone(value)
+      else Object.assign(state.stores.get(this.name)!, structuredClone(key))
     }
   }
 }))
@@ -104,4 +105,110 @@ it('lets Agent save a tab and reopen its bookmark in the background while reusin
     { tabId: 'new' }
   )
   expect(state.open).toHaveBeenCalledWith('https://example.com/dashboard', false)
+})
+
+it('reads legacy bookmarks at root and preserves folder placement when saving a duplicate URL', async () => {
+  state.stores.set('browser-bookmarks', {
+    bookmarks: [
+      { id: 'legacy', title: 'Old', url: 'https://old.test/', createdAt: 1, updatedAt: 1 }
+    ]
+  })
+  const api = await import('../src/main/data/browserBookmarks')
+  expect(api.browserBookmarkTree()).toEqual({
+    bookmarks: [expect.objectContaining({ id: 'legacy', folderId: null })],
+    folders: []
+  })
+  const folder = api.createBrowserBookmarkFolder({ name: '工作' })
+  api.updateBrowserBookmark('legacy', { folderId: folder.id })
+  expect(api.listBrowserBookmarks('', null)).toEqual([])
+  expect(api.listBrowserBookmarks('', folder.id)).toHaveLength(1)
+  expect(api.saveBrowserBookmark({ url: 'https://old.test', title: 'Updated' }).folderId).toBe(
+    folder.id
+  )
+  api.saveBrowserBookmark({ url: 'https://old.test', folderId: null })
+  expect(api.getBrowserBookmark('legacy').folderId).toBeNull()
+  expect(() => api.updateBrowserBookmark('legacy', { folderId: 'missing' })).toThrow('not found')
+  vi.resetModules()
+  expect((await import('../src/main/data/browserBookmarks')).browserBookmarkTree().folders).toEqual(
+    [folder]
+  )
+})
+
+it('validates folder moves without partial writes and never deletes nonempty directories', async () => {
+  const api = await import('../src/main/data/browserBookmarks')
+  const parent = api.createBrowserBookmarkFolder({ name: 'Work' })
+  const child = api.createBrowserBookmarkFolder({ name: 'Child', parentId: parent.id })
+  const bookmark = api.saveBrowserBookmark({ url: 'https://example.test', folderId: child.id })
+  const before = api.browserBookmarkTree()
+  expect(() => api.updateBrowserBookmarkFolder(parent.id, { parentId: child.id })).toThrow(
+    'descendants'
+  )
+  expect(() => api.updateBrowserBookmarkFolder(child.id, { parentId: child.id })).toThrow(
+    'descendants'
+  )
+  expect(() => api.createBrowserBookmarkFolder({ name: ' work ' })).toThrow('already exists')
+  expect(() => api.updateBrowserBookmarkFolder(child.id, { parentId: 'missing' })).toThrow(
+    'not found'
+  )
+  expect(() => api.deleteBrowserBookmarkFolder(parent.id)).toThrow('empty')
+  expect(() => api.deleteBrowserBookmarkFolder(child.id)).toThrow('empty')
+  expect(api.browserBookmarkTree()).toEqual(before)
+  api.updateBrowserBookmarkFolder(child.id, { parentId: null, name: 'Moved' })
+  expect(api.getBrowserBookmark(bookmark.id).folderId).toBe(child.id)
+  api.deleteBrowserBookmarkFolder(parent.id)
+  api.updateBrowserBookmark(bookmark.id, { folderId: null })
+  api.deleteBrowserBookmarkFolder(child.id)
+  expect(api.browserBookmarkTree().folders).toEqual([])
+  expect(api.getBrowserBookmark(bookmark.id).folderId).toBeNull()
+})
+
+it('checks the entire moved subtree against the depth limit', async () => {
+  const api = await import('../src/main/data/browserBookmarks')
+  let parentId: string | null = null
+  for (let i = 0; i < 8; i++)
+    parentId = api.createBrowserBookmarkFolder({ name: `Depth ${i}`, parentId }).id
+  expect(() => api.createBrowserBookmarkFolder({ name: 'Too deep', parentId })).toThrow('8 levels')
+  const sibling = api.createBrowserBookmarkFolder({ name: 'Sibling' })
+  const child = api.createBrowserBookmarkFolder({ name: 'Nested', parentId: sibling.id })
+  const before = api.browserBookmarkTree()
+  expect(() => api.updateBrowserBookmarkFolder(sibling.id, { parentId })).toThrow('8 levels')
+  expect(api.browserBookmarkTree()).toEqual(before)
+  expect(api.browserBookmarkTree().folders.find((folder) => folder.id === child.id)?.parentId).toBe(
+    sibling.id
+  )
+})
+
+it('lets Agent create, browse, move and delete folders using the same shared data', async () => {
+  const api = await import('../src/main/data/browserBookmarks')
+  const { browserBookmarkTools } = await import('../src/main/ai/tools/browserBookmarks')
+  const tool = browserBookmarkTools[0]
+  const invoke = (input: Record<string, unknown>): Promise<unknown> =>
+    tool.handler(input, { sessionId: 'test', signal: new AbortController().signal })
+  const folder = (await invoke({ action: 'folder_create', name: '工作' })) as { id: string }
+  const sub = (await invoke({ action: 'folder_create', name: '文档', parentId: folder.id })) as {
+    id: string
+  }
+  const bookmark = api.saveBrowserBookmark({
+    title: '指南',
+    url: 'https://docs.test/',
+    folderId: sub.id
+  })
+  const tree = (await invoke({ action: 'list', folderId: sub.id })) as {
+    bookmarks: unknown[]
+    folders: unknown[]
+  }
+  expect(tree.bookmarks).toEqual([
+    expect.objectContaining({ id: bookmark.id, folderPath: ['工作', '文档'] })
+  ])
+  expect(tree.folders).toContainEqual(
+    expect.objectContaining({ id: sub.id, path: ['工作', '文档'] })
+  )
+  await expect(invoke({ action: 'folder_delete', folderId: sub.id })).rejects.toThrow('empty')
+  await invoke({ action: 'update', bookmarkId: bookmark.id, folderId: folder.id })
+  expect(api.getBrowserBookmark(bookmark.id).folderId).toBe(folder.id)
+  await invoke({ action: 'folder_update', folderId: sub.id, name: '资料', parentId: null })
+  await invoke({ action: 'folder_delete', folderId: sub.id })
+  expect(api.browserBookmarkTree().folders).toHaveLength(1)
+  await expect(invoke({ action: 'folder_create' })).rejects.toThrow('name')
+  await expect(invoke({ action: 'folder_delete', folderId: null })).rejects.toThrow('folderId')
 })
