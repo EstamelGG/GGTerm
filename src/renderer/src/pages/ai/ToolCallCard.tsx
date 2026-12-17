@@ -1,14 +1,13 @@
-import { MarqueeText } from '@/components/chrome/MarqueeText'
 import { ghostPillCls } from '@/components/form/Buttons'
-import { ButtonTooltip } from '@/components/ui/ButtonTooltip'
 import { IconButton } from '@/components/ui/IconButton'
 import { cn } from '@/lib/utils'
 import { useAiStore } from '@/stores/ai'
 import { useConnectionsStore } from '@/stores/connections'
+import { useExecutionTabs } from '@/stores/executionTabs'
 import { getToolName } from 'ai'
 import type { TFunction } from 'i18next'
 import { Check, ChevronRight, FolderOpen, Loader2, ShieldAlert, Wrench, X } from 'lucide-react'
-import { memo, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   RESPONSE_PAGE,
@@ -80,18 +79,24 @@ export const ToolCallCard = memo(function ToolCallCard({
   /** 拒绝两段式：null=未进入备注态；''/文本=待提交（备注可留空） */
   const [rejectNote, setRejectNote] = useState<string | null>(null)
   const name = getToolName(part)
-  const hostById: HostResolver = (hostId) => {
-    const c = conns.find((x) => x.id === hostId)
-    return c ? `${c.name} (${c.host})` : hostId
-  }
+  const hostById: HostResolver = useCallback(
+    (hostId) => {
+      const c = conns.find((x) => x.id === hostId)
+      return c ? `${c.name} (${c.host})` : hostId
+    },
+    [conns]
+  )
   // 工具入参里的意图描述（execute 的 description 字段，模型填写；其余工具隐藏第二行）
   const desc = strOf(part.input, 'description')
-  // 标题主机：入参/输出 hostId，或 execute 按 executionId 反查会话执行记录
+  // 标题主机：入参/输出 hostId，或 execute 按 executionId 反查内存态执行镜像（缺失时才走 IPC）
   const directHostId = strOf(part.input, 'hostId') || strOf(part.output, 'hostId')
   const executionId = !directHostId && name === 'execute' ? strOf(part.input, 'executionId') : ''
+  const storeHostId = useExecutionTabs((s) =>
+    executionId ? (s.tasks.find((task) => task.executionId === executionId)?.hostId ?? '') : ''
+  )
   const [lookup, setLookup] = useState<{ id: string; hostId: string } | null>(null)
   useEffect(() => {
-    if (!executionId) return
+    if (!executionId || storeHostId) return
     let alive = true
     void window.aterm.executions
       .list(sessionId)
@@ -105,25 +110,44 @@ export const ToolCallCard = memo(function ToolCallCard({
     return () => {
       alive = false
     }
-  }, [executionId, sessionId])
-  const hostId = directHostId || (lookup?.id === executionId ? lookup.hostId : '')
+  }, [executionId, sessionId, storeHostId])
+  const hostId = directHostId || storeHostId || (lookup?.id === executionId ? lookup.hostId : '')
   const hostLabel = hostId ? hostById(hostId) : null
-  const summary = toolSummary(name, part.input, part.output, hostById, t)
+  const [open, setOpen] = useState(false)
   const isTransfer = name === 'sftp_download' || name === 'sftp_upload'
-  const response = responseOf(name, part.output, t)
   const downloadLocalPath = name === 'sftp_download' ? strOf(part.output, 'localPath') : ''
   const downloadIsDir = (part.output as { isDir?: unknown } | undefined)?.isDir === true
-  const responseLines = response !== null ? response.split('\n') : null
   const [visibleLines, setVisibleLines] = useState(RESPONSE_PAGE)
+  // 折叠态跳过大输出（24KB–128KB）格式化与 split('\n')，仅在展开时按需计算
+  const { displayPaths, summaryLines, response, responseLines } = useMemo(() => {
+    if (!open) {
+      return { displayPaths: '', summaryLines: null, response: null, responseLines: null }
+    }
+    const summary = toolSummary(name, part.input, part.output, hostById, t)
+    const resp = responseOf(name, part.output, t)
+    const paths = downloadLocalPath
+      ? summary
+      : (isTransfer && part.approval?.requestReason) || summary
+    return {
+      displayPaths: paths,
+      summaryLines: isTransfer ? paths.split('\n') : null,
+      response: resp,
+      responseLines: resp !== null ? resp.split('\n') : null
+    }
+  }, [
+    open,
+    name,
+    part.input,
+    part.output,
+    part.approval?.requestReason,
+    downloadLocalPath,
+    isTransfer,
+    hostById,
+    t
+  ])
   const hasMore = responseLines !== null && responseLines.length > visibleLines
   const pending = needsManualApproval(part)
   const error = toolErrorOf(part, t)
-  // 下载完成后以实际落盘路径为准；完成前使用审批时解析的预计落点。
-  const displayPaths = downloadLocalPath
-    ? summary
-    : (isTransfer && part.approval?.requestReason) || summary
-  const summaryLines = isTransfer ? displayPaths.split('\n') : null
-  const [open, setOpen] = useState(false)
   // 标题右侧审批通道标签：人工（含待确认）=黄、自动放行=绿、自动拦截=灰；阻塞等待=信息色
   const kind = approvalKindOf(part)
   const kindBadge = queueWaiting
@@ -172,9 +196,9 @@ export const ToolCallCard = memo(function ToolCallCard({
             )}
           </span>
           {desc && (
-            <ButtonTooltip label={desc} delayDuration={1000}>
-              <MarqueeText text={desc} className="text-caption text-muted" />
-            </ButtonTooltip>
+            <span title={desc} className="block truncate text-caption text-muted">
+              {desc}
+            </span>
           )}
           {error && !open && (
             <span className="mt-0.5 block truncate text-caption text-danger">{error}</span>

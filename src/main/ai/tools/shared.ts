@@ -14,15 +14,10 @@ export function defineTool<T>(name: string, definition: Omit<AgentTool<T>, 'name
 }
 
 /** 主机 id schema：所有工具的 hostId 唯一合法来源约定 */
-export const hostIdSchema = z.string().describe('Host id, from the id field returned by list_hosts')
+export const hostIdSchema = z.string().describe('Host id from list_hosts')
 
-/** 工具调用意图描述（模型填写；渲染层工具卡第二行展示，同 execute 的 description 约定） */
-export const intentSchema = z
-  .string()
-  .optional()
-  .describe(
-    'One-line intent of this operation, written in the same language the user writes in (shown to the user)'
-  )
+/** 工具调用意图描述（模型填写；渲染层工具卡第二行展示，精简文案减少 40+ 工具的 schema 体积） */
+export const intentSchema = z.string().optional().describe('One-line intent in user language')
 
 /**
  * 确保主机已连接（未连接时按保存配置自动建连，幂等；连接中则等待就绪）。

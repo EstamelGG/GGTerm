@@ -187,6 +187,20 @@ interface Session extends AgentSessionRecord {
 }
 
 const sessions = new Map<string, Session>()
+/** 内存中保留的最大空闲会话数：超出后逐出最久未访问的空闲会话（磁盘文件保留，下次按需懒加载） */
+const MAX_CACHED_SESSIONS = 24
+
+function touchSession(s: Session): void {
+  sessions.delete(s.id)
+  sessions.set(s.id, s)
+  if (sessions.size <= MAX_CACHED_SESSIONS) return
+  for (const [id, candidate] of sessions) {
+    if (sessions.size <= MAX_CACHED_SESSIONS) break
+    if (id !== s.id && (!candidate.turn || candidate.turn.done)) {
+      sessions.delete(id)
+    }
+  }
+}
 
 const sessionPath = (id: string): string => join(requireDeps().storageDir, `${id}.json`)
 
@@ -236,11 +250,14 @@ function toSummary(s: AgentSessionRecord): AiSessionSummary {
 /** 取运行中会话；不存在则从磁盘恢复（重启/切换会话后懒加载） */
 function ensureSession(id: string): Session {
   let s = sessions.get(id)
-  if (s) return s
+  if (s) {
+    touchSession(s)
+    return s
+  }
   const record = readRecord(sessionPath(id))
   if (!record) throw new Error(`AI session not found: ${id}`)
   s = { ...record, agent: null, turn: null, toolQueue: new ToolSerialQueue() }
-  sessions.set(id, s)
+  touchSession(s)
   return s
 }
 
@@ -257,7 +274,7 @@ export function createAgentSession(): AiSessionSummary {
     turn: null,
     toolQueue: new ToolSerialQueue()
   }
-  sessions.set(s.id, s)
+  touchSession(s)
   persist(s)
   return toSummary(s)
 }
@@ -287,10 +304,10 @@ export function getAgentTurnId(id: string): string | undefined {
   return ensureSession(id).turn?.id
 }
 
-export function setAgentTitle(id: string, title: string): void {
+export function setAgentTitle(id: string, title: string, userCount?: number): void {
   const s = ensureSession(id)
   s.title = title
-  s.titledAt = s.messages.filter((m) => m.role === 'user').length
+  s.titledAt = userCount ?? s.messages.filter((m) => m.role === 'user').length
   persist(s)
 }
 
@@ -340,21 +357,26 @@ async function summarizeContext(
   if (turn.contextUsage) reportContext(s, turn, { ...turn.contextUsage, phase: 'compressing' })
   // Visible summary size and generation budget are different: reasoning models
   // can consume the output allowance before producing any summary text.
-  const summaryTokens = Math.max(32, Math.min(2048, Math.floor(budget * 0.15)))
-  const prompt = `Previous summary:\n${previous}\n\nNext transcript fragment (may continue across fragments):\n${transcript}`
-  const system = `${SUMMARY_INSTRUCTIONS}\nKeep the summary within ${summaryTokens * 2} UTF-8 bytes. Write short factual bullets; do not explain your summarization process.`
+  const summaryTokens = Math.max(64, Math.min(2048, Math.floor(budget * 0.15)))
+  const targetChars = Math.max(120, Math.floor(summaryTokens * 1.4))
+  const prompt = previous
+    ? `Previous summary:\n${previous}\n\nNext transcript fragment (may continue across fragments):\n${transcript}`
+    : `Transcript fragment:\n${transcript}`
+  const system = `${SUMMARY_INSTRUCTIONS}\nKeep the summary concise (about ${targetChars} characters or fewer). Write short factual bullets; do not explain your summarization process.`
   const availableOutput = Math.max(
-    128,
+    256,
     Math.floor(turn.contextSettings.contextWindow / turn.tokenScale) -
       estimateTokens(prompt) -
       estimateTokens(system) -
       512
   )
   let failure = ''
-  // Never accept truncated summaries or discard earlier history on failure.
-  for (let attempt = 0; attempt < 3; attempt++) {
+  let lastValidText = ''
+  // 最多 4 次重试（2048 → 4096 → 8192 → 16384），为思考模型留足输出额度；不接受截断摘要
+  const maxAttempts = 4
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     turn.controller.signal.throwIfAborted()
-    const maxOutputTokens = Math.min(8192, availableOutput, 2048 * 2 ** attempt)
+    const maxOutputTokens = Math.min(16384, availableOutput, 2048 * 2 ** attempt)
     const result = await generateText({
       model: turn.model ?? requireDeps().getModel(),
       system: `${system}${attempt ? `\nPrevious attempt failed: ${failure}. Produce a complete, shorter summary with only essential facts.` : ''}`,
@@ -364,21 +386,29 @@ async function summarizeContext(
       maxOutputTokens
     })
     const text = result.text.trim()
-    if (result.finishReason === 'stop' && text && estimateTokens(text) <= budget * 0.2) return text
+    const size = estimateTokens(text)
+    if (result.finishReason === 'stop' && text) {
+      if (size <= Math.max(128, Math.floor(budget * 0.2))) return text
+      lastValidText = text
+    }
     failure =
       result.finishReason === 'length'
         ? 'generation reached the output limit'
         : !text
           ? 'no summary text was returned'
-          : estimateTokens(text) > budget * 0.2
+          : size > Math.max(128, Math.floor(budget * 0.2))
             ? 'summary exceeded the allowed size'
             : `unexpected finish reason: ${result.finishReason}`
     requireDeps().onLog?.(
-      `Context summary attempt ${attempt + 1}/3 failed: ${failure}; outputLimit=${maxOutputTokens}, summaryEstimate=${estimateTokens(text)}, finishReason=${result.finishReason}`
+      `Context summary attempt ${attempt + 1}/${maxAttempts} failed: ${failure}; outputLimit=${maxOutputTokens}, summaryEstimate=${size}, finishReason=${result.finishReason}`
     )
   }
+  // 末次已得到完整未截断摘要且处于软上限内（<= budget * 0.35）时允许降级采用，避免白白中断长对话
+  if (lastValidText && estimateTokens(lastValidText) <= Math.floor(budget * 0.35)) {
+    return lastValidText
+  }
   throw new Error(
-    `Context compression failed after 3 attempts (${failure}). Original conversation is preserved; retry or check the model output limit. / 上下文压缩重试 3 次仍失败，原始对话已保留，请重试或检查模型输出限制。`
+    `Context compression failed after ${maxAttempts} attempts (${failure}). Original conversation is preserved; retry or check the model output limit. / 上下文压缩重试 ${maxAttempts} 次仍失败，原始对话已保留，请重试或检查模型输出限制。`
   )
 }
 
@@ -424,6 +454,9 @@ function agentFor(s: Session): ToolLoopAgent {
     maxRetries: 0,
     // 每一步重新检查：工具循环也可能在单轮内填满窗口。
     prepareStep: async ({ initialMessages, responseMessages }) => {
+      // 每步重置单步修复计数，避免 50 步长任务里跨步累加导致后期预算被除成负数
+      const turn = s.turn!
+      turn.repairCount = 0
       // Always summarize against the full history, so persisted prefix offsets remain valid.
       const messages = pruneMessages({
         messages: [...initialMessages, ...responseMessages],
@@ -431,7 +464,6 @@ function agentFor(s: Session): ToolLoopAgent {
       })
       const instructions = typeof d.instructions === 'function' ? d.instructions() : d.instructions
       const promptTokens = toolTokens + estimateTokens(instructions)
-      const turn = s.turn!
       const { contextWindow, autoCompress } = turn.contextSettings
       const learnedLimit = s.contextInputLimits?.[`${turn.modelKey}:${contextWindow}`]
       const budget =
@@ -586,7 +618,7 @@ async function runTurn(
         const prompt = [
           ...system,
           ...fitted.messages.map((m) =>
-            m.role === 'assistant' && typeof m.content === 'string'
+            (m.role === 'assistant' || m.role === 'user') && typeof m.content === 'string'
               ? { ...m, content: [{ type: 'text' as const, text: m.content }] }
               : m
           )
@@ -645,10 +677,13 @@ async function runTurn(
       onStepFinish: ({ finishReason, usage, stepNumber }) => {
         if (turn.done) return
         if (turn.estimatedInputTokens && usage.inputTokens) {
-          turn.tokenScale = Math.max(
-            turn.tokenScale,
-            Math.min(4, usage.inputTokens / turn.estimatedInputTokens)
-          )
+          const observed = Math.max(0.5, Math.min(4, usage.inputTokens / turn.estimatedInputTokens))
+          // 向上立即校准（防低估超窗）；仅在真实非极小请求（>=256 tokens）时平滑向下校准，修复保守估算导致过早压缩
+          if (observed >= turn.tokenScale) {
+            turn.tokenScale = observed
+          } else if (usage.inputTokens >= 256) {
+            turn.tokenScale = Math.max(0.5, turn.tokenScale * 0.7 + observed * 0.3)
+          }
           s.tokenScales ??= new Map()
           s.tokenScales.set(turn.modelKey, turn.tokenScale)
         }

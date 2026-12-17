@@ -3,6 +3,7 @@ import { agentConnectionContext } from '../agentLinks'
 import { setExecutionClientResolver } from '../exec'
 import { browserTools } from './browser'
 import { browserBookmarkTools } from './browserBookmarks'
+import { webTools } from './web'
 import { executeTools } from './execute'
 import { computeTools } from './compute'
 import { activeClientOf, type AnyTool } from './shared'
@@ -44,6 +45,7 @@ const store: LockKeyFn = () => 'store'
  */
 const LOCK_KEYS: Record<AiToolName, LockKeyFn> = {
   ask_user: none,
+  web_search: none,
   browser: () => 'browser',
   browser_bookmarks: () => 'browser',
   list_port_forwards: none,
@@ -100,6 +102,7 @@ function withLockKey(tool: AnyTool): AnyTool {
 
 export const aiTools: AnyTool[] = [
   ...questionTools,
+  ...webTools,
   ...browserTools,
   ...browserBookmarkTools,
   ...portForwardTools,
@@ -117,6 +120,7 @@ export const aiTools: AnyTool[] = [
 
 export type AiToolName =
   | 'ask_user'
+  | 'web_search'
   | 'browser'
   | 'browser_bookmarks'
   | 'list_port_forwards'

@@ -23,13 +23,17 @@ import { useTranslation } from 'react-i18next'
 import type { ToolPart } from './presentation'
 import { ToolCallCard } from './ToolCallCard'
 
-/** 思考块：默认折叠；折叠行走马灯滚动显示最新思考内容（尾部预览）；手动展开看全文 */
-function ThinkingBlock({ part }: { part: ReasoningUIPart }): React.JSX.Element {
+/** 思考块：默认折叠；折叠行展示尾部预览（先切片再压缩空白，O(1) 避免长思考全量正则）；手动展开看全文 */
+const ThinkingBlock = memo(function ThinkingBlock({
+  part
+}: {
+  part: ReasoningUIPart
+}): React.JSX.Element {
   const { t } = useTranslation()
   const running = part.state === 'streaming'
   const [open, setOpen] = useState(false)
-  // 折叠行预览：压平空白后取尾部（最新内容），静态截断展示
-  const preview = part.text.replace(/\s+/g, ' ').trim().slice(-160)
+  // 先取末尾 320 字符再压平空白，避免历史长思考（数十 KB）反复全量正则替换
+  const preview = !open ? part.text.slice(-320).replace(/\s+/g, ' ').trim().slice(-160) : ''
   return (
     <div>
       <button
@@ -59,12 +63,14 @@ function ThinkingBlock({ part }: { part: ReasoningUIPart }): React.JSX.Element {
       </button>
       {open && (
         <div className="mt-1 max-h-40 select-text overflow-y-auto [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-          <Markdown muted>{running ? `${part.text}▍` : part.text}</Markdown>
+          <Markdown muted streaming={running}>
+            {running ? `${part.text}▍` : part.text}
+          </Markdown>
         </div>
       )}
     </div>
   )
-}
+})
 
 /** 用户消息里的 @主机 token 高亮（payload 拼接见 lib/aiInput） */
 function highlightMentions(text: string): ReactNode[] {
@@ -161,10 +167,11 @@ export const MessageItem = memo(function MessageItem({
       )
     if (p.type === 'text') {
       if (!p.text) return null
+      const streaming = p.state === 'streaming'
       return (
         <TimelineNode key={i} dotCls={TEXT_DOT} dotTop={DOT_TOP_TEXT} first={first} last={last}>
           <div className="select-text text-body text-fg">
-            <Markdown>{p.state === 'streaming' ? `${p.text}▍` : p.text}</Markdown>
+            <Markdown streaming={streaming}>{streaming ? `${p.text}▍` : p.text}</Markdown>
           </div>
         </TimelineNode>
       )

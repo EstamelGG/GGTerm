@@ -124,6 +124,30 @@ const subSystem = (locale: ReasonLocale): string =>
   `and output exactly one JSON object: {"verdict":"safe|unsafe","reason":"<brief reason, in ${REASON_LANG[locale]} for UI display>"}. ` +
   'safe = read-only or clearly low-risk, proceed automatically; unsafe = has side effects, risks or is ambiguous, escalate to human approval.'
 
+/** 从自由文本/代码块中提取最后一个合法 JSON 对象 */
+function extractJsonObject(text: string): Record<string, unknown> | null {
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text)
+  const body = fenced ? fenced[1].trim() : text.trim()
+  try {
+    const direct = JSON.parse(body) as unknown
+    if (direct && typeof direct === 'object' && !Array.isArray(direct))
+      return direct as Record<string, unknown>
+  } catch {
+    /* 回退括号扫描 */
+  }
+  const start = body.indexOf('{')
+  const end = body.lastIndexOf('}')
+  if (start < 0 || end <= start) return null
+  try {
+    const parsed = JSON.parse(body.slice(start, end + 1)) as unknown
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null
+  } catch {
+    return null
+  }
+}
+
 async function subAgentJudge(
   command: string,
   config: AiConfig,
@@ -142,16 +166,17 @@ async function subAgentJudge(
       model,
       system: subSystem(locale),
       prompt: `Command: ${command}`,
+      maxOutputTokens: 2048,
       timeout: 60_000
     })
-    const text = res.text ?? ''
-    const match = /{[^}]*}/s.exec(text)
-    if (!match) return fallback
-    const parsed = JSON.parse(match[0]) as Partial<SubVerdict>
-    if (parsed.verdict !== 'safe' && parsed.verdict !== 'unsafe') {
+    const parsed = extractJsonObject(res.text ?? '') as Partial<SubVerdict> | null
+    if (!parsed || (parsed.verdict !== 'safe' && parsed.verdict !== 'unsafe')) {
       return fallback
     }
-    return { verdict: parsed.verdict, reason: parsed.reason || '' }
+    return {
+      verdict: parsed.verdict,
+      reason: typeof parsed.reason === 'string' ? parsed.reason : ''
+    }
   } catch {
     return fallback
   }

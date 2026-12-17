@@ -1,12 +1,12 @@
 import { DEVICE_TYPES, isNetworkDevice, type DeviceType } from '@shared/device'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Ellipsis, Server, Settings2, Users, X } from 'lucide-react'
+import { Check, Ellipsis, Server, Settings2, Users, X } from 'lucide-react'
 import type { AuthType, HostConnection } from '@shared/types'
 import type { AccountTestInput } from '@shared/connectionTest'
-import { emptyAccountSecrets, hostAccounts } from '@shared/hostAccounts'
+import { accountDisplayName, emptyAccountSecrets, hostAccounts } from '@shared/hostAccounts'
 import { ConnectionChecks } from './ConnectionChecks'
-import { HostAccounts, HostAccountEditor, AccountAuthLabel } from './HostAccounts'
+import { HostAccounts, HostAccountEditor } from './HostAccounts'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '@shared/error'
 import { flattenGroups } from '@shared/groupTree'
@@ -16,6 +16,7 @@ import { ATNumberField, ATTextArea, ATTextField } from '@/components/form/Fields
 import { Switch } from '@/components/form/Switch'
 import { DialogShell } from '@/components/ui/DialogShell'
 import { IconButton } from '@/components/ui/IconButton'
+import { ChoiceChip } from '@/components/ui/ChoiceChip'
 import {
   Select,
   SelectContent,
@@ -535,17 +536,39 @@ export function ConnectionForm({
                     onClick={() => setTab('accounts')}
                   />
                 </div>
-                <p className="flex flex-wrap items-baseline gap-x-2 break-words text-body text-fg">
-                  <span>
-                    {defaultAccount.alias
-                      ? `${defaultAccount.alias} (${defaultAccount.username})`
-                      : defaultAccount.username}
-                  </span>
-                  <span className="text-minor text-muted">
-                    <AccountAuthLabel type={defaultAccount.authType} />
-                  </span>
-                  <span className="text-minor text-muted">{t('conn.accounts.default')}</span>
-                </p>
+                <div
+                  className="flex flex-wrap gap-1.5"
+                  role="group"
+                  aria-label={t('conn.accounts.title')}
+                >
+                  {accounts.map((account) => {
+                    const selected = account.id === defaultAccount.id
+                    return (
+                      <ChoiceChip
+                        key={account.id}
+                        shape="pill"
+                        selected={selected}
+                        icon={selected ? Check : undefined}
+                        iconSize={12}
+                        disabled={busy || testing || !hydrated}
+                        className={cn(
+                          'max-w-full',
+                          selected && 'border-at-accent/60 bg-at-accent/10'
+                        )}
+                        onClick={() => setDefaultAccountId(account.id)}
+                      >
+                        <span className="min-w-0 truncate">
+                          {accountDisplayName(account)}
+                          {account.alias?.trim() && (
+                            <span className="ml-1.5 text-minor font-normal text-muted">
+                              {account.username}
+                            </span>
+                          )}
+                        </span>
+                      </ChoiceChip>
+                    )
+                  })}
+                </div>
                 <p className="text-minor text-muted">{t('conn.accounts.summaryHint')}</p>
               </section>
             </div>

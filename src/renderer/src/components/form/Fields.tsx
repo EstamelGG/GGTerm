@@ -1,9 +1,10 @@
-import { useFieldLabel } from './FieldContext'
+import { useFieldLabel, useFieldRequired } from './FieldContext'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const fieldBase =
   'no-drag w-full rounded-lg border border-line bg-raised px-2.5 text-body text-fg placeholder:text-muted outline-none focus:border-at-accent/50 transition-colors duration-100'
+const fieldInvalid = 'border-danger/45 bg-danger/10 focus:border-danger/70'
 
 /** 单行输入（raised 底 + line 边 + r7）；支持 autoFocus/onKeyDown 透传（弹窗内回车提交）、disabled */
 export function ATTextField({
@@ -28,12 +29,22 @@ export function ATTextField({
   'aria-label'?: string
 }): React.JSX.Element {
   const labelId = useFieldLabel()
+  const required = useFieldRequired()
+  const invalid = required && value.trim() === ''
   return (
     <input
       aria-labelledby={labelId}
       aria-label={ariaLabel}
+      aria-invalid={invalid || undefined}
       type="text"
-      className={cn(fieldBase, 'h-8', disabled && 'cursor-not-allowed opacity-45', className)}
+      required={required}
+      className={cn(
+        fieldBase,
+        'h-8',
+        invalid && fieldInvalid,
+        disabled && 'cursor-not-allowed opacity-45',
+        className
+      )}
       value={value}
       placeholder={placeholder}
       autoFocus={autoFocus}
@@ -58,12 +69,16 @@ export function ATNumberField({
   disabled?: boolean
 }): React.JSX.Element {
   const labelId = useFieldLabel()
+  const required = useFieldRequired()
+  const invalid = required && !Number.isFinite(value)
   return (
     <input
       aria-labelledby={labelId}
+      aria-invalid={invalid || undefined}
       type="number"
+      required={required}
       disabled={disabled}
-      className={cn(fieldBase, 'h-8 px-2', className)}
+      className={cn(fieldBase, 'h-8 px-2', invalid && fieldInvalid, className)}
       value={Number.isFinite(value) ? value : ''}
       onChange={(e) => onChange(e.target.valueAsNumber)}
     />
@@ -87,6 +102,8 @@ export function ATTextArea({
   className?: string
 }): React.JSX.Element {
   const labelId = useFieldLabel()
+  const required = useFieldRequired()
+  const invalid = required && value.trim() === ''
   return (
     <div className={cn('relative', className)}>
       {value === '' && placeholder && (
@@ -97,7 +114,9 @@ export function ATTextArea({
       <textarea
         disabled={disabled}
         aria-labelledby={labelId}
-        className={cn(fieldBase, 'resize-none py-2')}
+        aria-invalid={invalid || undefined}
+        required={required}
+        className={cn(fieldBase, 'resize-none py-2', invalid && fieldInvalid)}
         style={{ minHeight }}
         value={value}
         onChange={(e) => onChange(e.target.value)}

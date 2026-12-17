@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Bot,
+  ChevronDown,
   Info,
   Monitor,
   Shield,
@@ -24,6 +25,7 @@ import { Slider } from '@/components/form/Slider'
 import { HexColorPicker } from '@/components/form/HexColorPicker'
 import { SegmentedControl } from '@/components/ui/ChoiceChip'
 import { ModelManagerPanel } from '@/components/ai/ModelManagerPanel'
+import { DeepSeekSettings } from '@/components/ai/DeepSeekSettings'
 import { usePrefsStore } from '@/stores/prefs'
 import { useSessionStore } from '@/stores/session'
 import { applyBgTransparency } from '@/lib/accent'
@@ -206,6 +208,7 @@ export function SettingsPage({
   const tab = useSessionStore((s) => s.tab)
   const [section, setSection] = useState<SectionId>('general')
   const [relaxedConfirm, setRelaxedConfirm] = useState(false)
+  const [aiAdvanced, setAiAdvanced] = useState(false)
 
   // 深链定位：settings tab 携带 section 时切换分区（渲染期调整；切走 tab 时经 null 重置，可重复触发）
   const jumpSection = tab.kind === 'settings' ? (tab.section ?? null) : null
@@ -330,11 +333,28 @@ export function SettingsPage({
             title={t('settings.sectionAi')}
             desc={t('settings.sectionAiDesc')}
           >
+            <DeepSeekSettings onToast={onToast} />
             <div className="flex flex-col gap-2">
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="text-body text-fg">{t('settings.aiModels')}</span>
-              </div>
-              <ModelManagerPanel onToast={onToast} />
+              <button
+                type="button"
+                aria-expanded={aiAdvanced}
+                aria-controls="settings-ai-advanced"
+                className="flex items-center gap-1.5 self-start rounded-md px-1 py-0.5 text-minor text-muted transition-colors hover:bg-hover/55 hover:text-fg"
+                onClick={() => setAiAdvanced((value) => !value)}
+              >
+                <ChevronDown
+                  size={12}
+                  strokeWidth={2.2}
+                  className={cn('transition-transform', aiAdvanced && 'rotate-180')}
+                />
+                {t('settings.aiAdvanced')}
+              </button>
+              {aiAdvanced && (
+                <div id="settings-ai-advanced" className="flex flex-col gap-2">
+                  <span className="text-body text-fg">{t('settings.aiModels')}</span>
+                  <ModelManagerPanel onToast={onToast} />
+                </div>
+              )}
             </div>
             {/* 审批偏好：标题+选择器一行，分割线下逐档说明 */}
             <div className="rounded-lg border border-line px-3 py-2.5">

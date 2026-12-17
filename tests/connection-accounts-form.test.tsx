@@ -229,3 +229,30 @@ it('confirms default-account deletion and saves the surviving account and secret
   expect(update.mock.calls[0][2].password).toBe('deploy-secret')
   expect(update.mock.calls[0][2].accounts).not.toHaveProperty('primary')
 })
+
+it('shows saved accounts as selectable buttons on the basic page', async () => {
+  const accounts = [
+    { id: 'primary', username: 'root', authType: 'password' as const },
+    { id: 'backup', alias: '部署', username: 'deploy', authType: 'password' as const }
+  ]
+  load.mockResolvedValue({ password: '', privateKey: '', passphrase: '', accounts: {} })
+  update.mockResolvedValue(host)
+  render(
+    <ConnectionForm
+      payload={{ kind: 'edit', conn: { ...host, accounts, defaultAccountId: 'primary' } }}
+      onDismiss={vi.fn()}
+    />
+  )
+  await waitFor(() => expect(button('common.save').disabled).toBe(false))
+  const choices = within(screen.getByRole('group', { name: 'conn.accounts.title' }))
+  const primary = choices.getByRole('button', { name: 'root' })
+  const backup = choices.getByRole('button', { name: /部署/ })
+  expect(primary.getAttribute('aria-pressed')).toBe('true')
+  expect(backup.getAttribute('aria-pressed')).toBe('false')
+  fireEvent.click(backup)
+  expect(primary.getAttribute('aria-pressed')).toBe('false')
+  expect(backup.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(button('common.save'))
+  await waitFor(() => expect(update).toHaveBeenCalledOnce())
+  expect(update.mock.calls[0][1].defaultAccountId).toBe('backup')
+})

@@ -30,3 +30,25 @@ it('announces a switch name and state and dispatches the next value', () => {
   fireEvent.click(button)
   expect(onChange).toHaveBeenCalledWith(true)
 })
+
+it('marks an empty required input as invalid with the error fill', () => {
+  render(
+    <ATField title="Host" required>
+      <ATTextField value="" onChange={vi.fn()} />
+    </ATField>
+  )
+  const input = screen.getByRole('textbox', { name: /Host/ })
+  expect(input.getAttribute('aria-invalid')).toBe('true')
+  expect(input.className).toContain('bg-danger/10')
+})
+
+it('marks an empty required secret input as invalid with the error fill', () => {
+  render(
+    <ATField title="Token" required>
+      <SecretField value="" onChange={vi.fn()} />
+    </ATField>
+  )
+  const input = screen.getByLabelText(/Token/) as HTMLInputElement
+  expect(input.getAttribute('aria-invalid')).toBe('true')
+  expect(input.parentElement?.className).toContain('bg-danger/10')
+})

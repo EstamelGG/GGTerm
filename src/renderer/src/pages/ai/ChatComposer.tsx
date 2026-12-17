@@ -27,7 +27,7 @@ import { contextSettingsFor, modelSettingsKey } from '@shared/ai'
 import type { AiApprovalLevel } from '@shared/types'
 import type { LucideIcon } from 'lucide-react'
 import { ArrowUp, Lock, Server, Shield, ShieldAlert, ShieldCheck, Square, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 /** 输入框高度下限（约 3 行，VS Code 风格大输入区）与上限 */
@@ -62,7 +62,7 @@ const MENU_MAX = 8
  * VS Code 风格大输入区：上方审批档位 + 待批跳转；下方无内边框 textarea + 工具行（模型 / 发送）。
  * 斜杠命令与 @主机补全仍锚在输入区上方；语义展开发生在 stores/ai.send → lib/aiInput.buildPayload.
  */
-export function ChatComposer({
+export const ChatComposer = memo(function ChatComposer({
   sessionId,
   busy,
   disabled,
@@ -329,7 +329,7 @@ export function ChatComposer({
         {/* 大输入容器：光圈三态（审批/输入黄闪、会话活动彩虹、空闲普通描边+聚焦绿边） */}
         <div
           className={cn(
-            'rounded-[var(--at-panel-radius)] border bg-raised transition-colors duration-100',
+            'relative rounded-[var(--at-panel-radius)] border bg-raised transition-colors duration-100',
             humanPending > 0
               ? 'ai-ring-approval'
               : busy || hasRunningExec
@@ -337,6 +337,11 @@ export function ChatComposer({
                 : 'border-line focus-within:border-at-accent/60'
           )}
         >
+          {(humanPending > 0 || busy || hasRunningExec) && (
+            <span className="ai-ring-border" aria-hidden>
+              <span className="ai-ring-spinner" />
+            </span>
+          )}
           <div className="relative">
             {(focusedHost ||
               references.length > 0 ||
@@ -558,4 +563,4 @@ export function ChatComposer({
       </div>
     </div>
   )
-}
+})

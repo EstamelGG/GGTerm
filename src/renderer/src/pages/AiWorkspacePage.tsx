@@ -6,7 +6,7 @@ import { useHumanInputStore } from '@/stores/humanInput'
 import { useQuestionsStore } from '@/stores/questions'
 import { isToolUIPart } from 'ai'
 import { ArrowDown, ArrowLeft, Bot, Loader2, Plus } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { ChatComposer } from './ai/ChatComposer'
@@ -17,10 +17,24 @@ import { SessionList } from './ai/SessionList'
 /** 「回到底部」判定阈值：距底小于该值视为跟随中 */
 const FOLLOW_THRESHOLD = 48
 
+function SessionListView({
+  activeId,
+  onOpen,
+  onClose
+}: {
+  activeId: string | null
+  onOpen: (id: string) => void
+  onClose: (id: string) => void
+}): React.JSX.Element {
+  const sessions = useAiStore((s) => s.sessions)
+  return <SessionList sessions={sessions} activeId={activeId} onOpen={onOpen} onClose={onClose} />
+}
+
 export function AiWorkspacePage(): React.JSX.Element {
   const { t } = useTranslation()
-  const sessions = useAiStore((s) => s.sessions)
   const activeId = useAiStore((s) => s.activeId)
+  // 聊天视图仅订阅当前激活会话，避免后台会话的流式 chunk 触发当前视图整棵子树重渲染
+  const active = useAiStore((s) => s.sessions.find((x) => x.id === s.activeId) ?? null)
   const init = useAiStore((s) => s.init)
   const newSession = useAiStore((s) => s.newSession)
   const closeSession = useAiStore((s) => s.closeSession)
@@ -28,7 +42,6 @@ export function AiWorkspacePage(): React.JSX.Element {
   const send = useAiStore((s) => s.send)
   const cancel = useAiStore((s) => s.cancel)
 
-  const active = sessions.find((s) => s.id === activeId) ?? null
   const initError = useAiStore((s) => s.initError)
   /** 本会话挂起的人工输入待办：卡片排在对话末尾（见 HumanInputCard），不嵌进历史工具卡 */
   const questionRequests = useQuestionsStore(
@@ -44,9 +57,15 @@ export function AiWorkspacePage(): React.JSX.Element {
   )
 
   const scrollRef = useRef<HTMLDivElement>(null)
+  const scrollRafRef = useRef<number | null>(null)
 
   /* 滚动跟随：上翻即停止贴底（想回看历史时不被流式输出拽走），发送/切会话恢复跟随 */
   const [following, setFollowing] = useState(true)
+  const followingRef = useRef(true)
+
+  useEffect(() => {
+    followingRef.current = following
+  }, [following])
 
   useEffect(() => {
     void init()
@@ -61,11 +80,23 @@ export function AiWorkspacePage(): React.JSX.Element {
     setView('chat')
   }
 
+  // 合批到每帧一次 rAF 再触底，避免每个流式 chunk 同步读 scrollHeight 引发高频强制回流
   useEffect(() => {
-    const el = scrollRef.current
-    if (el && following) el.scrollTop = el.scrollHeight
-    // 末尾的输入卡片出现/收起时同样贴底（只在跟随态）
+    if (!following) return
+    if (scrollRafRef.current !== null) return
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null
+      const el = scrollRef.current
+      if (el && followingRef.current) el.scrollTop = el.scrollHeight
+    })
   }, [active?.messages, following, inputRequests.length, questionRequests.length])
+
+  useEffect(
+    () => () => {
+      if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current)
+    },
+    []
+  )
 
   // 切换会话回到跟随态（不同会话的滚动位置无回看意义）；渲染期调整，避免 effect 级联
   const [prevActiveId, setPrevActiveId] = useState(activeId)
@@ -74,26 +105,37 @@ export function AiWorkspacePage(): React.JSX.Element {
     setFollowing(true)
   }
 
-  const handleSend = (text: string): void => {
-    setFollowing(true)
-    send(text)
-  }
+  const handleSend = useCallback(
+    (text: string): void => {
+      setFollowing(true)
+      send(text)
+    },
+    [send]
+  )
 
-  const jumpToBottom = (): void => {
+  const jumpToBottom = useCallback((): void => {
     const el = scrollRef.current
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
     setFollowing(true)
-  }
+  }, [])
 
   /** 停跟随并滚到首个待人工处理项（审批或人工输入） */
-  const jumpToApproval = (): void => {
+  const jumpToApproval = useCallback((): void => {
     setFollowing(false)
     requestAnimationFrame(() => {
       scrollRef.current
         ?.querySelector<HTMLElement>('[data-approval-pending], [data-input-pending]')
         ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     })
-  }
+  }, [])
+
+  const handleOpenSession = useCallback(
+    (id: string): void => {
+      activate(id)
+      setView('chat')
+    },
+    [activate]
+  )
 
   const handleNewSession = (): void => {
     void newSession()
@@ -138,15 +180,7 @@ export function AiWorkspacePage(): React.JSX.Element {
         </ActivityPanelHeader>
 
         {view === 'list' ? (
-          <SessionList
-            sessions={sessions}
-            activeId={activeId}
-            onOpen={(id) => {
-              activate(id)
-              setView('chat')
-            }}
-            onClose={closeSession}
-          />
+          <SessionListView activeId={activeId} onOpen={handleOpenSession} onClose={closeSession} />
         ) : active ? (
           <>
             {/* 消息列表（滚动跟随：following=false 时不再贴底）；待审批内嵌在对应工具卡内 */}
@@ -158,7 +192,10 @@ export function AiWorkspacePage(): React.JSX.Element {
                   const el = scrollRef.current
                   if (!el) return
                   const near = el.scrollHeight - el.scrollTop - el.clientHeight < FOLLOW_THRESHOLD
-                  setFollowing(near)
+                  if (near !== followingRef.current) {
+                    followingRef.current = near
+                    setFollowing(near)
+                  }
                 }}
               >
                 {active.messages.length === 0 ? (
@@ -169,8 +206,15 @@ export function AiWorkspacePage(): React.JSX.Element {
                   </div>
                 ) : (
                   <div className="flex flex-col gap-3">
-                    {active.messages.map((m) => (
-                      <MessageItem key={m.id} m={m} sessionId={active.id} />
+                    {active.messages.map((m, idx) => (
+                      <div
+                        key={m.id}
+                        className={
+                          idx < active.messages.length - 2 ? 'ai-msg-offscreen' : undefined
+                        }
+                      >
+                        <MessageItem m={m} sessionId={active.id} />
+                      </div>
                     ))}
                     {/* 处理指示器：agent 思考/调用工具中（后台命令运行由光圈表达，不在此重复） */}
                     {(active.stopping ||
