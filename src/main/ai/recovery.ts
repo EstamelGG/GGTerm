@@ -111,6 +111,10 @@ export function recoveringModel(model: LanguageModel, options: RecoveryOptions):
   if (typeof model === 'string') throw new Error('Recovery requires a configured provider model')
   const delays = options.delays ?? [2_000, 4_000, 8_000, 16_000, 30_000]
   const limits = options.timeout ?? { firstChunkMs: 120_000, chunkMs: 90_000 }
+  // 摘要等非流式生成（尤其是思考模型）需要完整生成完毕才返回响应，给予更宽裕超时
+  const generateTimeoutMs = options.timeout
+    ? limits.firstChunkMs
+    : Math.max(limits.firstChunkMs, 180_000)
   let key = ''
   let attempts = 0
   let repairs = 0
@@ -154,7 +158,7 @@ export function recoveringModel(model: LanguageModel, options: RecoveryOptions):
           try {
             const result = await timed(
               model.doGenerate({ ...params, abortSignal: signal }),
-              limits.firstChunkMs,
+              generateTimeoutMs,
               options.signal,
               () => controller.abort()
             )
@@ -270,7 +274,8 @@ export function recoveringModel(model: LanguageModel, options: RecoveryOptions):
                     if (repairedContext || (await retry(error))) {
                       options.onDiscardSample?.(sampleId)
                       // Native SDK retries this sample and creates its attempt boundary.
-                      ctrl.enqueue({ type: 'error', error })
+                      // recovery.ts 已完成退避等待；配合下方 retry-after-ms: 0 避免 AI SDK 7.1 二次退避休眠。
+                      ctrl.enqueue({ type: 'error', error: new Error('aterm-stream-retry') })
                       ctrl.close()
                     } else ctrl.error(error)
                   } catch (abort) {
@@ -283,7 +288,14 @@ export function recoveringModel(model: LanguageModel, options: RecoveryOptions):
                 void reader!.cancel().catch(() => {})
               }
             })
-            return { ...result, stream }
+            return {
+              ...result,
+              response: {
+                ...result.response,
+                headers: { ...result.response?.headers, 'retry-after-ms': '0' }
+              },
+              stream
+            }
           } catch (error) {
             controller.abort()
             options.signal.throwIfAborted()

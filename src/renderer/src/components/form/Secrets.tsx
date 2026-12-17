@@ -1,4 +1,4 @@
-import { useFieldLabel } from './FieldContext'
+import { useFieldLabel, useFieldRequired } from './FieldContext'
 import { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -25,21 +25,26 @@ export function SecretField({
   className?: string
 }): React.JSX.Element {
   const labelId = useFieldLabel()
+  const required = useFieldRequired()
+  const invalid = required && value.trim() === ''
   const { t } = useTranslation()
   const [revealed, setRevealed] = useState(false)
   return (
     <div
       className={cn(
         'no-drag flex h-8 items-center gap-1.5 rounded-lg border border-line bg-raised pl-2.5 pr-1 transition-colors duration-100 focus-within:border-at-accent/50',
+        invalid && 'border-danger/45 bg-danger/10 focus-within:border-danger/70',
         className
       )}
     >
       <input
         aria-labelledby={labelId}
+        aria-invalid={invalid || undefined}
         type={revealed ? 'text' : 'password'}
         className="h-full min-w-0 flex-1 bg-transparent text-body text-fg placeholder:text-muted outline-none"
         value={value}
         placeholder={placeholder}
+        required={required}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
       />
@@ -72,6 +77,8 @@ export function SecretEditor({
   className?: string
 }): React.JSX.Element {
   const labelId = useFieldLabel()
+  const required = useFieldRequired()
+  const invalid = required && value.trim() === ''
   return (
     <div className={cn('relative', className)}>
       {value === '' && (
@@ -81,7 +88,12 @@ export function SecretEditor({
       )}
       <textarea
         aria-labelledby={labelId}
-        className="no-drag w-full resize-none rounded-lg border border-line bg-raised px-2.5 py-2 font-mono text-minor text-fg outline-none transition-colors duration-100 focus:border-at-accent/50"
+        aria-invalid={invalid || undefined}
+        required={required}
+        className={cn(
+          'no-drag w-full resize-none rounded-lg border border-line bg-raised px-2.5 py-2 font-mono text-minor text-fg outline-none transition-colors duration-100 focus:border-at-accent/50',
+          invalid && 'border-danger/45 bg-danger/10 focus:border-danger/70'
+        )}
         style={{ minHeight }}
         spellCheck={false}
         value={value}

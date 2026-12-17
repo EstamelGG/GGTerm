@@ -213,3 +213,89 @@ it('不能在未配对的工具调用之前切割上下文', async () => {
   ]
   await expect(compactContext({ ...options(), messages })).rejects.toThrow('context budget')
 })
+
+it('压缩后摘要为 user 角色，切在工具调用前不产生连续 assistant 消息', async () => {
+  const messages: ModelMessage[] = [
+    { role: 'user', content: 'old ' + 'a'.repeat(3000) },
+    {
+      role: 'assistant',
+      content: [{ type: 'tool-call', toolCallId: 't1', toolName: 'read', input: {} }]
+    },
+    {
+      role: 'tool',
+      content: [
+        {
+          type: 'tool-result',
+          toolCallId: 't1',
+          toolName: 'read',
+          output: { type: 'text', value: 'ok' }
+        }
+      ]
+    },
+    { role: 'user', content: 'latest ' + 'b'.repeat(900) }
+  ]
+  const fitted = await compactContext({ ...options(), budget: 1000, messages })
+  expect(fitted.messages[0].role).toBe('user')
+  for (let i = 1; i < fitted.messages.length; i++) {
+    expect(
+      fitted.messages[i - 1].role === 'assistant' && fitted.messages[i].role === 'assistant'
+    ).toBe(false)
+  }
+})
+
+it('最新一步含多个大工具结果（超 55% 预算）时仍能渐进缩减并压缩旧历史', async () => {
+  const messages: ModelMessage[] = [
+    { role: 'user', content: 'old task' },
+    { role: 'assistant', content: 'old output '.repeat(800) },
+    { role: 'user', content: 'current task' },
+    {
+      role: 'assistant',
+      content: [1, 2, 3, 4].map((n) => ({
+        type: 'tool-call' as const,
+        toolCallId: `c${n}`,
+        toolName: 'read',
+        input: {}
+      }))
+    },
+    {
+      role: 'tool',
+      content: [1, 2, 3, 4].map((n) => ({
+        type: 'tool-result' as const,
+        toolCallId: `c${n}`,
+        toolName: 'read',
+        output: { type: 'text' as const, value: '中文日志内容输出测试'.repeat(300) }
+      }))
+    }
+  ]
+  const fitted = await compactContext({ ...options(), budget: 1200, messages })
+  expect(fitted.compressed).toBe(true)
+  expect(estimateTokens(fitted.messages)).toBeLessThanOrEqual(1200)
+})
+
+it('prefixHash 忽略 reasoning 与 providerOptions 差异，跨回合稳定命中缓存', async () => {
+  const baseMessages: ModelMessage[] = [
+    { role: 'user', content: 'old task' },
+    {
+      role: 'assistant',
+      content: [
+        { type: 'reasoning', text: 'internal chain of thought' },
+        { type: 'text', text: 'x'.repeat(5000), providerOptions: { deepseek: { temp: 1 } } }
+      ]
+    },
+    { role: 'user', content: 'next task' }
+  ]
+  const config = options()
+  const first = await compactContext({ ...config, messages: baseMessages })
+  config.summarize.mockClear()
+  const reconstructed: ModelMessage[] = [
+    { role: 'user', content: 'old task' },
+    {
+      role: 'assistant',
+      content: [{ type: 'text', text: 'x'.repeat(5000) }]
+    },
+    { role: 'user', content: 'next task' }
+  ]
+  const second = await compactContext({ ...config, messages: reconstructed, cached: first.summary })
+  expect(second.compressed).toBe(true)
+  expect(config.summarize).not.toHaveBeenCalled()
+})

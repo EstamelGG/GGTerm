@@ -33,6 +33,7 @@ export function createChatModel(config: AiConfig, scenario: AiScenario = 'chat')
     name: provider.label,
     baseURL: provider.baseURL,
     apiKey: provider.noKey ? undefined : getApiKey(provider.id),
+    includeUsage: true,
     fetch: modelFetch
   }).chatModel(binding.model)
 }

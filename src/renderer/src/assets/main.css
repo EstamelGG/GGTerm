@@ -536,30 +536,54 @@
   }
 }
 
-/* AI 输入框「生成中」光圈（VS Code Copilot 风格）：conic 彩虹绕边框匀速流动。
-   @property 注册角度变量才能参与过渡动画；mask 挖空只留 1px 描边环 */
-@property --at-ring-angle {
-  syntax: '<angle>';
-  initial-value: 0deg;
-  inherits: false;
+/* 历史消息离屏跳过布局与绘制（长轮次对话大幅降低强制回流开销） */
+.ai-msg-offscreen {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
 }
-@keyframes at-ring-spin {
+
+/* AI 输入框「生成中 / 待审批」光圈（VS Code Copilot 风格）：
+   改为 GPU 合成线程旋转静态 conic-gradient（transform: rotate），彻底替代 @property 角度动画引发的主线程 60fps 重绘。 */
+@keyframes at-ring-rotate {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
   to {
-    --at-ring-angle: 360deg;
+    transform: translate(-50%, -50%) rotate(360deg);
   }
 }
-.ai-ring-busy {
+.ai-ring-busy,
+.ai-ring-approval {
   position: relative;
   border-color: transparent;
 }
-.ai-ring-busy::before {
-  content: '';
+.ai-ring-border {
   position: absolute;
-  inset: 0;
+  inset: -1px;
   border-radius: inherit;
   padding: 1px;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.ai-ring-spinner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(160%, 560px);
+  aspect-ratio: 1;
+  will-change: transform;
+  animation: at-ring-rotate 4s linear infinite;
+}
+.ai-ring-busy .ai-ring-spinner {
   background: conic-gradient(
-    from var(--at-ring-angle),
     var(--at-danger),
     #f97316,
     var(--at-warn),
@@ -568,49 +592,18 @@
     #a855f7,
     var(--at-danger)
   );
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  animation: at-ring-spin 4s linear infinite;
-  pointer-events: none;
 }
-
-/* AI 输入框「待审批」光圈：黄系渐变旋转 + 透明度脉冲闪烁（与工具卡黄框同语义） */
-.ai-ring-approval {
-  position: relative;
-  border-color: transparent;
+.ai-ring-approval .ai-ring-border {
+  animation: at-ring-blink 1s ease-in-out infinite alternate;
 }
-.ai-ring-approval::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: conic-gradient(
-    from var(--at-ring-angle),
-    var(--at-warn),
-    #fde047,
-    var(--at-warn),
-    #fde047,
-    var(--at-warn)
-  );
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  animation:
-    at-ring-spin 4s linear infinite,
-    at-ring-blink 1s ease-in-out infinite alternate;
-  pointer-events: none;
+.ai-ring-approval .ai-ring-spinner {
+  background: conic-gradient(var(--at-warn), #fde047, var(--at-warn), #fde047, var(--at-warn));
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-ring-spinner,
+  .ai-ring-approval .ai-ring-border {
+    animation: none;
+  }
 }
 
 /* 输入区上方「查看审批项」：黄色呼吸 */

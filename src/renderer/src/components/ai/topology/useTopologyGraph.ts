@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Edge, Node } from '@xyflow/react'
 import type { HostConnection, HostLinkSnapshot, LinkPhase } from '@shared/types'
 import { useConnectionsStore } from '@/stores/connections'
+import { useExecutionTabs } from '@/stores/executionTabs'
 import { useLinksStore } from '@/stores/links'
 import { usePerfStore } from '@/stores/perf'
 import { layoutTopology } from './layout'
@@ -399,8 +400,12 @@ export function useTopologyGraph(
       if (c.type === 'tool-input-available') {
         const input = c.input as { hostId?: string; executionId?: string } | undefined
         if (input?.hostId) return begin(callId, input.hostId)
-        // execute 按 executionId 操作时主机在执行记录里，异步反查
+        // execute 按 executionId 操作时优先读内存执行镜像，缺失时再异步反查 IPC
         if (c.toolName === 'execute' && input?.executionId) {
+          const cachedHost = useExecutionTabs
+            .getState()
+            .tasks.find((t) => t.executionId === input.executionId)?.hostId
+          if (cachedHost) return begin(callId, cachedHost)
           void window.aterm.executions
             .list(e.sessionId)
             .then((tasks) =>

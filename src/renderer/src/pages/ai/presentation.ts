@@ -13,6 +13,7 @@ import {
   FolderOpen,
   FolderPlus,
   Gauge,
+  Globe,
   HeartPulse,
   Layers,
   Monitor,
@@ -45,8 +46,9 @@ function compactJson(v: unknown, max = 300): string {
 /** 主机显示名解析：`name (ip)`，查不到回退原始 id */
 export type HostResolver = (hostId: string) => string
 
-/** 工具卡图标映射（与 main/ai/tools 的 35 个工具一一对应），未知工具兜底 Wrench */
+/** 工具卡图标映射（与 main/ai/tools 注册表对应），未知工具兜底 Wrench */
 export const TOOL_ICONS: Record<string, LucideIcon> = {
+  web_search: Globe,
   list_port_forwards: Waypoints,
   configure_port_forward: Plug,
   control_port_forward: Plug,
@@ -107,6 +109,8 @@ export function toolSummary(
   const str = (k: string): string => strOf(o, k)
   const outStr = (k: string): string => strOf(output, k)
   switch (name) {
+    case 'web_search':
+      return t('ai.tool.webSearch', { query: str('query') })
     case 'execute': {
       const action = str('action')
       if (action === 'start' || action === 'command') {
@@ -347,6 +351,29 @@ export function responseOf(name: string, output: unknown, t: TFunction): string 
   if (typeof output !== 'object' || output === null) return null
   const o = output as Record<string, unknown>
   switch (name) {
+    case 'web_search': {
+      if (!Array.isArray(o.results)) return null
+      const body = o.results
+        .map((item, index) => {
+          const result = item as {
+            title?: unknown
+            url?: unknown
+            summary?: unknown
+            snippet?: unknown
+          }
+          if (typeof result.title !== 'string' || typeof result.url !== 'string') return ''
+          const summary =
+            typeof result.summary === 'string' && result.summary.trim()
+              ? result.summary.trim()
+              : typeof result.snippet === 'string'
+                ? result.snippet.trim()
+                : ''
+          return `${index + 1}. ${result.title}\n${result.url}${summary ? `\n${summary}` : ''}`
+        })
+        .filter(Boolean)
+        .join('\n\n')
+      return body || t('ai.tool.toolNoOutput')
+    }
     case 'connect':
     case 'connect_via': {
       const username = strOf(o.account, 'username')

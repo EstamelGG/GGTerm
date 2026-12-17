@@ -186,17 +186,113 @@ const transport: ChatTransport<AiUIMessage> = {
 
 /* ---------------- Chat（每会话） ---------------- */
 
+/** 浅比较两个对象的所有自有键（用于结构共享，避免全量复制未变化的历史 part） */
+function shallowEqualObj(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return false
+  const ka = Object.keys(a)
+  const kb = Object.keys(b)
+  if (ka.length !== kb.length) return false
+  const ra = a as Record<string, unknown>
+  const rb = b as Record<string, unknown>
+  for (const k of ka) {
+    if (!Object.prototype.hasOwnProperty.call(rb, k) || !Object.is(ra[k], rb[k])) return false
+  }
+  return true
+}
+
+type UIPart = AiUIMessage['parts'][number]
+
+function samePart(a: UIPart | undefined, b: UIPart): boolean {
+  if (!a) return false
+  if (a === b) return true
+  if (a.type !== b.type) return false
+  const ka = Object.keys(a)
+  const kb = Object.keys(b)
+  if (ka.length !== kb.length) return false
+  const ra = a as Record<string, unknown>
+  const rb = b as Record<string, unknown>
+  for (const k of ka) {
+    if (!Object.prototype.hasOwnProperty.call(rb, k)) return false
+    const va = ra[k]
+    const vb = rb[k]
+    if (Object.is(va, vb)) continue
+    if (k === 'approval' && shallowEqualObj(va, vb)) continue
+    return false
+  }
+  return true
+}
+
+function clonePart(p: UIPart): UIPart {
+  if ('approval' in p && p.approval && typeof p.approval === 'object') {
+    return { ...p, approval: { ...p.approval } } as UIPart
+  }
+  return { ...p }
+}
+
 /**
- * AbstractChat 流式写入时原地改 message.parts；MessageItem 又是 memo，必须发布新身份
- * 才能触发重渲染。只浅拷贝 message / parts / 各 part / metadata，嵌套 tool output 共享引用
- * （与 @ai-sdk/react 的做法一致，避免每 chunk structuredClone 二次方开销）。
+ * AbstractChat 流式写入时原地改 message.parts；MessageItem / ToolCallCard / ThinkingBlock 均为 memo。
+ * 采用结构共享：仅对本 chunk 实际发生变化的 part 分配新引用，其余历史 part 保持原对象身份，
+ * 避免长轮次（50–200+ parts）每 50ms 触发 O(N²) 全量工具卡与思考块重渲染。
  */
-function publishMessage(m: AiUIMessage): AiUIMessage {
+function publishMessage(m: AiUIMessage, prev?: AiUIMessage): AiUIMessage {
+  const prevParts = prev?.id === m.id ? prev.parts : undefined
+  let partsChanged = !prevParts || prevParts.length !== m.parts.length
+  const parts = m.parts.map((p, idx) => {
+    const old = prevParts?.[idx]
+    if (samePart(old, p)) return old!
+    partsChanged = true
+    return clonePart(p)
+  })
+  const nextMeta =
+    m.metadata != null
+      ? prev?.id === m.id && shallowEqualObj(prev.metadata, m.metadata)
+        ? prev.metadata
+        : { ...m.metadata }
+      : undefined
+  if (
+    prev &&
+    prev.id === m.id &&
+    prev.role === m.role &&
+    !partsChanged &&
+    prev.metadata === nextMeta
+  ) {
+    return prev
+  }
   return {
     ...m,
-    ...(m.metadata != null ? { metadata: { ...m.metadata } } : null),
-    parts: m.parts.map((p) => ({ ...p }))
+    ...(nextMeta !== undefined ? { metadata: nextMeta } : null),
+    parts: partsChanged ? parts : prevParts!
   }
+}
+
+/** 水合结果与现有镜像做消息级复用：未变化的历史消息保留原身份，避免回合结束后全部历史重跑 Markdown */
+function reconcileMessages(prev: AiUIMessage[], next: AiUIMessage[]): AiUIMessage[] {
+  if (prev.length === 0) return next
+  const byId = new Map(prev.map((m) => [m.id, m]))
+  return next.map((m, idx) => {
+    const old = byId.get(m.id)
+    if (!old) return m
+    // 非末条历史消息内容几乎不变，按长度与关键字段快速比对；末条走逐 part 比对
+    if (
+      idx < next.length - 1 &&
+      old.role === m.role &&
+      old.parts.length === m.parts.length &&
+      shallowEqualObj(old.metadata, m.metadata) &&
+      old.parts.every((p, i) => {
+        const np = m.parts[i]
+        if (p.type !== np.type) return false
+        if (p.type === 'text' || p.type === 'reasoning')
+          return p.text === (np as typeof p).text && p.state === (np as typeof p).state
+        if (isToolUIPart(p) && isToolUIPart(np))
+          return p.toolCallId === np.toolCallId && p.state === np.state
+        return true
+      })
+    ) {
+      return old
+    }
+    return m
+  })
 }
 
 /** zustand 适配的 ChatState：Chat 的消息/状态直接写入对应会话 */
@@ -231,11 +327,32 @@ class SessionChatState implements ChatState<AiUIMessage> {
   pushMessage = (m: AiUIMessage): void =>
     this.patch({ messages: [...this.messages, publishMessage(m)] })
   popMessage = (): void => this.patch({ messages: this.messages.slice(0, -1) })
-  replaceMessage = (i: number, m: AiUIMessage): void =>
-    this.patch({
-      messages: this.messages.map((x, j) => (j === i ? publishMessage(m) : x))
-    })
-  snapshot = <T>(t: T): T => structuredClone(t)
+  replaceMessage = (i: number, m: AiUIMessage): void => {
+    const list = this.messages
+    const prev = list[i]
+    const next = publishMessage(m, prev)
+    if (next === prev) return
+    const updated = list.slice()
+    updated[i] = next
+    this.patch({ messages: updated })
+  }
+  /** 轻量结构快照：仅复制消息壳、parts 数组与各 part 浅层，避免对数 MB tool output 做同步 structuredClone */
+  snapshot = <T>(t: T): T => {
+    if (
+      t &&
+      typeof t === 'object' &&
+      'parts' in t &&
+      Array.isArray((t as unknown as AiUIMessage).parts)
+    ) {
+      const m = t as unknown as AiUIMessage
+      return {
+        ...m,
+        ...(m.metadata != null ? { metadata: { ...m.metadata } } : null),
+        parts: m.parts.map(clonePart)
+      } as unknown as T
+    }
+    return structuredClone(t)
+  }
 }
 
 class SessionChat extends AbstractChat<AiUIMessage> {}
@@ -383,7 +500,7 @@ async function hydrate(id: string, force = false): Promise<void> {
     useAiStore.setState((st) => ({
       sessions: patchSession(st.sessions, id, (s) => ({
         ...s,
-        messages,
+        messages: reconcileMessages(s.messages, messages),
         loaded: true,
         contextUsage: latestContextUsage(messages)
       }))

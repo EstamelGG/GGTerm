@@ -40,6 +40,12 @@ export const AI_PRESETS: Record<AiProviderPreset, { baseURL: string }> = {
 
 /** 默认供应商（DeepSeek；id 固定 'default'，旧档案迁移目标亦为它） */
 export const DEFAULT_PROVIDER_ID = 'default'
+export const DEEPSEEK_DEFAULT_MODEL = 'deepseek-flash'
+export const DEEPSEEK_MODELS = [DEEPSEEK_DEFAULT_MODEL, 'deepseek-v4-pro']
+export const DEEPSEEK_CONTEXT_SETTINGS: AiContextSettings = {
+  contextWindow: 1_048_576,
+  autoCompress: true
+}
 
 export const DEFAULT_PROVIDER: AiProvider = {
   id: DEFAULT_PROVIDER_ID,
@@ -49,6 +55,15 @@ export const DEFAULT_PROVIDER: AiProvider = {
 
 export const AI_DEFAULTS: AiConfig = {
   providers: [DEFAULT_PROVIDER],
-  scenarios: { chat: { providerId: DEFAULT_PROVIDER_ID, model: 'deepseek-chat' } },
+  scenarios: {
+    chat: { providerId: DEFAULT_PROVIDER_ID, model: DEEPSEEK_DEFAULT_MODEL }
+  },
+  modelCache: { [DEFAULT_PROVIDER_ID]: DEEPSEEK_MODELS },
+  modelSettings: {
+    [modelSettingsKey({ providerId: DEFAULT_PROVIDER_ID, model: DEEPSEEK_DEFAULT_MODEL })]:
+      DEEPSEEK_CONTEXT_SETTINGS,
+    [modelSettingsKey({ providerId: DEFAULT_PROVIDER_ID, model: 'deepseek-v4-pro' })]:
+      DEEPSEEK_CONTEXT_SETTINGS
+  },
   approvalLevel: 'default'
 }

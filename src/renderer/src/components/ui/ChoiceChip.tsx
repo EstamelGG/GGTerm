@@ -48,6 +48,7 @@ interface ChoiceChipProps {
   className?: string
   children: ReactNode
   onClick?: () => void
+  disabled?: boolean
 }
 
 /** 单选 chip：表达"当前选中状态"（nav/过滤/分段/认证方式），与动作按钮区分 */
@@ -58,12 +59,14 @@ export function ChoiceChip({
   iconSize = 13,
   className,
   children,
-  onClick
+  onClick,
+  disabled = false
 }: ChoiceChipProps): React.JSX.Element {
   return (
     <button
       type="button"
       aria-pressed={selected}
+      disabled={disabled}
       className={cn(
         'no-drag cursor-pointer outline-none transition-colors duration-150 focus-visible:ring-[1.5px] focus-visible:ring-at-accent/70',
         shape === 'pill'
@@ -79,6 +82,7 @@ export function ChoiceChip({
                 ? 'bg-hover font-medium text-fg ring-1 ring-inset ring-line'
                 : 'text-muted hover:bg-hover hover:text-fg'
             ),
+        disabled && 'pointer-events-none opacity-45',
         className
       )}
       onClick={onClick}

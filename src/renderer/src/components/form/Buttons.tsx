@@ -65,7 +65,7 @@ export function ATField({
 }): React.JSX.Element {
   const labelId = useId()
   return (
-    <FieldContext.Provider value={labelId}>
+    <FieldContext.Provider value={{ labelId, required }}>
       <div className={cn('flex flex-col gap-[5px]', className)}>
         <span className="flex items-center gap-2">
           <span id={labelId} className="text-minor font-medium text-muted">

@@ -144,26 +144,110 @@ function buildComponents(opts: { decorator?: TextDecorator; muted?: boolean }): 
   }
 }
 
-/** memo：长会话流式更新（如 thinking 增量）时，正文未变化的消息跳过 remark/rehype 全量解析 */
+const REMARK_PLUGINS = [remarkGfm]
+const REHYPE_PLUGINS = [rehypeHighlight]
+const REHYPE_PLUGINS_PLAIN: NonNullable<
+  React.ComponentProps<typeof ReactMarkdown>['rehypePlugins']
+> = []
+
+/**
+ * 将 Markdown 文本按顶层空行切分为独立块（严格尊重围栏代码块 ``` / ~~~ 内部空行，不拆断代码块）。
+ * 流式输出时已完成的前序块字符串不变，经 MarkdownBlock(memo) 跳过 remark/rehype/highlight 全量重算，
+ * 将 O(N²) 流式渲染降为 O(1) 尾部单块增量解析。
+ */
+function splitMarkdownBlocks(source: string): { blocks: string[]; unclosedFence: boolean } {
+  const lines = source.split('\n')
+  const blocks: string[] = []
+  let current: string[] = []
+  let fenceChar: '`' | '~' | null = null
+  let fenceLen = 0
+
+  for (const line of lines) {
+    const trimmed = line.trimStart()
+    if (fenceChar === null) {
+      const open = /^(`{3,}|~{3,})/.exec(trimmed)
+      if (open) {
+        fenceChar = open[1][0] as '`' | '~'
+        fenceLen = open[1].length
+        current.push(line)
+        continue
+      }
+      if (trimmed === '') {
+        if (current.length > 0) {
+          blocks.push(current.join('\n'))
+          current = []
+        }
+        continue
+      }
+      current.push(line)
+    } else {
+      current.push(line)
+      const close = new RegExp(`^${fenceChar}{${fenceLen},}\\s*$`)
+      if (close.test(trimmed)) {
+        fenceChar = null
+        fenceLen = 0
+      }
+    }
+  }
+  if (current.length > 0) blocks.push(current.join('\n'))
+  return { blocks, unclosedFence: fenceChar !== null }
+}
+
+const MarkdownBlock = memo(function MarkdownBlock({
+  content,
+  components,
+  highlight
+}: {
+  content: string
+  components: Components
+  highlight: boolean
+}): React.JSX.Element {
+  return (
+    <ReactMarkdown
+      remarkPlugins={REMARK_PLUGINS}
+      rehypePlugins={highlight ? REHYPE_PLUGINS : REHYPE_PLUGINS_PLAIN}
+      components={components}
+    >
+      {content}
+    </ReactMarkdown>
+  )
+})
+
+/** memo + 块级分片缓存：流式增量更新时已完成块跳过 remark/rehype 全量解析，未闭合围栏代码块延后高亮 */
 export const Markdown = memo(function Markdown({
   children,
   decorator,
-  muted
+  muted,
+  streaming
 }: {
   children: string
   /** 纯文本装饰器（如用户输入的 @mention 高亮）；作用于段落/列表的内联文本 */
   decorator?: TextDecorator
   /** 弱化色调（思考内容） */
   muted?: boolean
+  /** 正在流式追加：启用块级分片缓存并延后未闭合代码块的同步语法高亮 */
+  streaming?: boolean
 }): React.JSX.Element {
   const components = useMemo(() => buildComponents({ decorator, muted }), [decorator, muted])
+  const parsed = useMemo(
+    () => (streaming || children.length > 1500 ? splitMarkdownBlocks(children) : null),
+    [children, streaming]
+  )
+  if (!parsed || parsed.blocks.length <= 1) {
+    const skipHighlight = Boolean(streaming && parsed?.unclosedFence)
+    return <MarkdownBlock content={children} components={components} highlight={!skipHighlight} />
+  }
+  const lastIdx = parsed.blocks.length - 1
   return (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      rehypePlugins={[rehypeHighlight]}
-      components={components}
-    >
-      {children}
-    </ReactMarkdown>
+    <>
+      {parsed.blocks.map((block, idx) => (
+        <MarkdownBlock
+          key={idx}
+          content={block}
+          components={components}
+          highlight={!(streaming && idx === lastIdx && parsed.unclosedFence)}
+        />
+      ))}
+    </>
   )
 })

@@ -239,9 +239,9 @@ describe('agent（离线 mock 模型）', () => {
     await collect(startTurn(session.id, [user('gate me')]))
     expect(ran).toBe(false)
     const assistant = getAgentSession(session.id).messages[1]
-    // 同一流内的自动拒绝：SDK 以 approval-responded(approved=false) 落定，模型收到 execution-denied 后继续生成
+    // 同一流内的自动拒绝：AI SDK 7.1 直接以 output-denied 落定，模型收到 execution-denied 后继续生成
     expect(toolParts(assistant)[0]).toMatchObject({
-      state: 'approval-responded',
+      state: 'output-denied',
       approval: { approved: false, isAutomatic: true, reason: 'policy' }
     })
     expect(assistant.parts.some((p) => p.type === 'text' && p.text === 'denied ok')).toBe(true)
