@@ -8,7 +8,7 @@ import type { HostConnection, HostGroup } from '@shared/types'
 import { cn } from '@/lib/utils'
 import { useResizePreview } from '@/lib/useResizePreview'
 import { errorMessage } from '@shared/error'
-import { descendantsOf } from '@shared/groupTree'
+import { descendantsOf, groupChain } from '@shared/groupTree'
 import { useConnectionsStore } from '@/stores/connections'
 import { usePortForwardsStore } from '@/stores/portForwards'
 import { useLatencyStore, type LatencyStatus } from '@/stores/latency'
@@ -251,7 +251,7 @@ export default function ConnectionPage({
 
   const openEdit = useCallback((c: HostConnection) => setForm({ kind: 'edit', conn: c }), [])
 
-  /** 导出选中项：基本信息 + 已保存的全部凭据（非空即导，为批量导入预留完整数据）→ JSON 写剪贴板 */
+  /** 导出选中项：基本信息 + 分组路径 + 已保存的全部凭据（非空即导，为批量导入预留完整数据）→ JSON 写剪贴板 */
   const exportSelected = (): void => {
     const targets = connections.filter((c) => selectedIds.has(c.id))
     if (targets.length === 0 || actionBusy) return
@@ -267,6 +267,12 @@ export default function ConnectionPage({
             username: c.username,
             authType: c.authType
           }
+          const groupPath = c.groupId
+            ? groupChain(c.groupId, groups)
+                .map((g) => g.name)
+                .join('/')
+            : ''
+          if (groupPath) item.groupPath = groupPath
           if (s.password) item.password = s.password
           if (s.privateKey) {
             item.privateKey = s.privateKey
